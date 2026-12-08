@@ -1,0 +1,2010 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>세계사 흐름 아틀라스 — 시대별 영토 변화와 인과관계 구조도</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-parchment: #f6f4ef;
+      --bg-card: #ffffff;
+      --ink-primary: #1e293b;
+      --ink-secondary: #475569;
+      --accent-teal: #0f766e;
+      --accent-amber: #b45309;
+      --ocean-bg: #dbeafe;
+      --land-base: #e7e5e0;
+    }
+    body {
+      font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-parchment);
+      color: var(--ink-primary);
+    }
+    .map-ocean {
+      background: radial-gradient(circle at 50% 45%, #e6f0fa 0%, #cfe2f3 100%);
+    }
+    .territory-path {
+      transition: fill-opacity 0.18s ease, stroke-width 0.18s ease, filter 0.18s ease;
+      cursor: pointer;
+    }
+    .territory-path:hover {
+      fill-opacity: 0.96;
+      filter: brightness(1.06);
+    }
+    .territory-selected {
+      stroke: #0f172a !important;
+      stroke-width: 1.8px !important;
+      fill-opacity: 0.98 !important;
+    }
+    .timeline-range {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      background: #cbd5e1;
+      outline: none;
+    }
+    .timeline-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #0f766e;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    .timeline-range::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    .timeline-range::-moz-range-thumb {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #0f766e;
+      border: 3px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+      cursor: pointer;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .flow-node {
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .flow-node:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.1);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-teal-100 selection:text-teal-900">
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="globe-2" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">세계사 흐름 아틀라스</h1>
+          <p class="text-xs text-slate-500 hidden sm:block truncate">연도별 영토 변화 · 국가 핵심 흐름 · 인과관계 구조도</p>
+        </div>
+      </div>
+
+      <!-- View Mode Tabs -->
+      <nav aria-label="보기 모드 전환" class="flex items-center bg-stone-100 p-1 rounded-xl border border-stone-200/80 shrink-0">
+        <button id="tab-map" data-tab="map" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all">
+          <i data-lucide="map" class="w-4 h-4"></i>
+          <span>영토 지도</span>
+        </button>
+        <button id="tab-flow" data-tab="flow" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all">
+          <i data-lucide="git-branch" class="w-4 h-4"></i>
+          <span>인과 구조도</span>
+        </button>
+        <button id="tab-compare" data-tab="compare" class="tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all">
+          <i data-lucide="columns-2" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">동서양 비교</span>
+          <span class="sm:hidden">비교</span>
+        </button>
+      </nav>
+
+      <!-- Active Era Pill -->
+      <div class="hidden lg:flex items-center gap-2 shrink-0">
+        <span id="header-era-badge" class="px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
+          1500년 · 대항해시대와 제국의 재편
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-4 flex flex-col lg:flex-row gap-4 min-h-0">
+
+    <!-- Left Primary Stage (Map / Flowchart / Compare) -->
+    <section class="flex-1 lg:w-[66%] flex flex-col gap-3 min-w-0">
+
+      <!-- Era Banner & Quick Empire Filter Bar -->
+      <div class="bg-white rounded-2xl border border-stone-200 px-4 py-3 shadow-sm flex flex-col gap-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span id="stage-year-pill" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold tracking-wide shrink-0">1500년</span>
+            <h2 id="stage-era-title" class="text-sm sm:text-base font-bold text-slate-900 truncate">대항해시대와 제국의 재편</h2>
+          </div>
+          <div class="flex items-center gap-1 bg-stone-100 p-0.5 rounded-lg border border-stone-200 text-xs">
+            <button data-region="all" class="region-btn px-2.5 py-1 rounded-md font-medium transition-colors">전체</button>
+            <button data-region="west" class="region-btn px-2.5 py-1 rounded-md font-medium transition-colors">서양사</button>
+            <button data-region="east" class="region-btn px-2.5 py-1 rounded-md font-medium transition-colors">동양사</button>
+          </div>
+        </div>
+        <p id="stage-era-summary" class="text-xs sm:text-sm text-slate-600 leading-relaxed"></p>
+        <!-- Quick Selectable Entities for Current Era -->
+        <div id="quick-entity-chips" class="flex flex-wrap items-center gap-1.5 pt-0.5"></div>
+      </div>
+
+      <!-- VIEW 1: Interactive Territory Map -->
+      <div id="view-map" class="relative flex-1 min-h-[400px] lg:min-h-[490px] bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden flex flex-col">
+        <div id="map-container" class="relative flex-1 w-full h-full map-ocean overflow-hidden select-none">
+          <svg id="world-map-svg" class="w-full h-full block"></svg>
+
+          <!-- Map Loading Overlay -->
+          <div id="map-loading" class="hidden absolute top-3 left-3 z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/95 border border-stone-200 shadow-sm text-xs font-medium text-slate-700">
+            <span class="w-3 h-3 rounded-full border-2 border-teal-600 border-t-transparent animate-spin"></span>
+            <span id="map-loading-text">시대별 영토 데이터 불러오는 중...</span>
+          </div>
+
+          <!-- Offline / Fallback Notice -->
+          <div id="map-fallback-banner" class="hidden absolute bottom-3 right-3 z-20 px-2.5 py-1.5 rounded-lg bg-white/90 border border-stone-200 text-slate-600 text-[11px] flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="info" class="w-3.5 h-3.5 shrink-0 text-amber-600"></i>
+            <span>외부 국경 GeoJSON 오프라인 모드 · 마커/칩으로 탐색 가능</span>
+          </div>
+
+          <!-- Zoom Controls -->
+          <div class="absolute top-3 right-3 z-20 flex flex-col gap-1 bg-white/95 backdrop-blur rounded-xl border border-stone-200 p-1 shadow-sm">
+            <button id="btn-zoom-in" title="확대" class="w-8 h-8 rounded-lg hover:bg-stone-100 flex items-center justify-center text-slate-700 transition-colors">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+            </button>
+            <button id="btn-zoom-out" title="축소" class="w-8 h-8 rounded-lg hover:bg-stone-100 flex items-center justify-center text-slate-700 transition-colors">
+              <i data-lucide="minus" class="w-4 h-4"></i>
+            </button>
+            <div class="h-px bg-stone-200 mx-1"></div>
+            <button id="btn-zoom-reset" title="전체 보기" class="w-8 h-8 rounded-lg hover:bg-stone-100 flex items-center justify-center text-slate-700 transition-colors">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
+          <!-- Map Legend -->
+          <div class="absolute bottom-3 left-3 z-20 hidden sm:flex items-center gap-3 px-3 py-1.5 rounded-xl bg-white/90 backdrop-blur border border-stone-200 text-[11px] text-slate-600 shadow-sm">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-teal-600 inline-block"></span>핵심 탐구 국가(클릭 가능)</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-stone-300 border border-stone-400 inline-block"></span>기타 시대 정권</span>
+            <span class="text-slate-400">| 드래그 이동 · 휠 확대</span>
+          </div>
+
+          <!-- Hover Tooltip -->
+          <div id="map-tooltip" class="pointer-events-none hidden fixed z-50 px-3 py-2 rounded-xl bg-slate-900/95 text-white text-xs shadow-lg max-w-[240px]">
+            <div id="tooltip-title" class="font-bold text-sm"></div>
+            <div id="tooltip-sub" class="text-slate-300 mt-0.5"></div>
+            <div id="tooltip-hint" class="text-teal-300 text-[11px] mt-1 font-medium"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 2: Cause-and-Effect Structural Flowchart -->
+      <div id="view-flow" class="hidden flex-1 bg-white rounded-2xl border border-stone-200 shadow-sm p-4 sm:p-5 flex flex-col gap-4 overflow-y-auto custom-scroll">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+          <div>
+            <h3 id="flow-view-title" class="text-base font-bold text-slate-900">시대 인과관계 구조도</h3>
+            <p class="text-xs text-slate-500 mt-0.5">각 노드를 클릭하면 세부 해설과 연결된 역사적 맥락을 확인할 수 있습니다.</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="flow-scope-era" class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors">현재 시대 전체 흐름</button>
+            <button id="flow-scope-entity" class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors">선택 국가 인과 체인</button>
+          </div>
+        </div>
+
+        <!-- 3-Stage Causal Grid -->
+        <div id="flow-diagram-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4 relative"></div>
+
+        <!-- Selected Node Deep Dive Box -->
+        <div id="flow-node-detail" class="mt-auto rounded-xl bg-stone-50 border border-stone-200 p-4"></div>
+      </div>
+
+      <!-- VIEW 3: East vs West Simultaneous Comparison -->
+      <div id="view-compare" class="hidden flex-1 bg-white rounded-2xl border border-stone-200 shadow-sm p-4 sm:p-5 flex flex-col gap-4 overflow-y-auto custom-scroll">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+          <div>
+            <h3 id="compare-view-title" class="text-base font-bold text-slate-900">동시대 동서양 비교</h3>
+            <p class="text-xs text-slate-500 mt-0.5">같은 시기 서양과 동양에서 어떤 변화가 동시에 일어나고 있었는지 한눈에 비교합니다.</p>
+          </div>
+          <span id="compare-era-tag" class="px-2.5 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-semibold"></span>
+        </div>
+
+        <!-- Synthesis Link Banner -->
+        <div id="compare-link-banner" class="rounded-xl bg-amber-50/90 border border-amber-200 p-3.5 flex items-start gap-3">
+          <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
+            <i data-lucide="link-2" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <div class="text-xs font-bold text-amber-900 uppercase tracking-wide">이 시대의 동서양 연결고리</div>
+            <p id="compare-link-text" class="text-sm text-amber-950 mt-1 leading-relaxed"></p>
+          </div>
+        </div>
+
+        <!-- Two Column Comparison -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1">
+          <div class="rounded-xl border border-blue-200/80 bg-blue-50/30 p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="inline-flex items-center gap-1.5 text-sm font-bold text-blue-900">
+                <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
+                서양 (유럽 · 지중해 · 아메리카)
+              </span>
+              <span class="text-[11px] font-medium text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full">West</span>
+            </div>
+            <div id="compare-west-list" class="flex flex-col gap-2.5"></div>
+          </div>
+
+          <div class="rounded-xl border border-emerald-200/80 bg-emerald-50/30 p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span class="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-900">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>
+                동양 (동아시아 · 이슬람 · 인도)
+              </span>
+              <span class="text-[11px] font-medium text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">East</span>
+            </div>
+            <div id="compare-east-list" class="flex flex-col gap-2.5"></div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Right Detail Side Panel: Selected Country / Civilization Dossier -->
+    <aside class="lg:w-[34%] bg-white rounded-2xl border border-stone-200 shadow-sm flex flex-col overflow-hidden max-h-[760px]">
+      <!-- Country Header -->
+      <div id="dossier-header" class="p-4 border-b border-stone-200 bg-stone-50/70">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="dossier-color-dot" class="w-3 h-3 rounded-full shrink-0"></span>
+              <span id="dossier-region-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-stone-200 text-slate-700"></span>
+              <span id="dossier-era-tag" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200"></span>
+            </div>
+            <h2 id="dossier-title" class="text-lg font-bold text-slate-900 mt-1.5 leading-snug"></h2>
+            <p id="dossier-subtitle" class="text-xs text-slate-500 mt-0.5"></p>
+          </div>
+          <button id="btn-open-entity-flow" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 hover:border-teal-500 hover:text-teal-700 text-xs font-semibold text-slate-700 flex items-center gap-1 transition-colors shadow-xs">
+            <i data-lucide="git-branch" class="w-3.5 h-3.5"></i>
+            <span>구조도</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Dossier Body -->
+      <div id="dossier-body" class="flex-1 overflow-y-auto custom-scroll p-4 flex flex-col gap-4">
+        <!-- Current Era Snapshot -->
+        <div id="dossier-snapshot-box" class="rounded-xl bg-teal-50/60 border border-teal-200/80 p-3.5">
+          <div class="text-[11px] font-bold text-teal-800 uppercase tracking-wider mb-1">현재 시점 핵심 요약</div>
+          <p id="dossier-snapshot-text" class="text-xs sm:text-sm text-slate-800 leading-relaxed"></p>
+          <div id="dossier-keywords" class="flex flex-wrap gap-1.5 mt-2.5"></div>
+        </div>
+
+        <!-- Mini Cause-Effect Chain -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+              <i data-lucide="workflow" class="w-3.5 h-3.5 text-amber-600"></i>
+              핵심 인과관계 흐름
+            </h3>
+          </div>
+          <div id="dossier-mini-chain" class="flex flex-col gap-2"></div>
+        </div>
+
+        <!-- Chronological Flow Timeline for Selected Civilization -->
+        <div>
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+              <i data-lucide="history" class="w-3.5 h-3.5 text-teal-700"></i>
+              연도별 주요 흐름 (클릭 시 해당 시대로 이동)
+            </h3>
+          </div>
+          <div id="dossier-timeline" class="relative pl-4 border-l-2 border-stone-200 flex flex-col gap-3"></div>
+        </div>
+      </div>
+    </aside>
+
+  </main>
+
+  <!-- Bottom Timeline Controller -->
+  <footer class="sticky bottom-0 z-30 bg-white/95 backdrop-blur border-t border-stone-200 shadow-[0_-4px_16px_rgba(15,23,42,0.04)]">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-col gap-2.5">
+      <div class="flex items-center gap-3">
+        <!-- Playback Controls -->
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="btn-prev-era" title="이전 시대" class="w-8 h-8 rounded-lg border border-stone-200 hover:bg-stone-100 flex items-center justify-center text-slate-700 transition-colors">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-play-toggle" class="h-8 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs">
+            <i id="icon-play" data-lucide="play" class="w-3.5 h-3.5"></i>
+            <span id="label-play">자동 재생</span>
+          </button>
+          <button id="btn-next-era" title="다음 시대" class="w-8 h-8 rounded-lg border border-stone-200 hover:bg-stone-100 flex items-center justify-center text-slate-700 transition-colors">
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Slider -->
+        <div class="flex-1 flex flex-col gap-1 min-w-0">
+          <input id="era-slider" type="range" min="0" max="7" step="1" value="3" aria-label="시대 선택 슬라이더" class="timeline-range w-full" />
+        </div>
+
+        <div class="hidden sm:block text-right shrink-0 min-w-[110px]">
+          <div id="footer-year-label" class="text-sm font-bold text-slate-900">1500년</div>
+          <div id="footer-step-label" class="text-[11px] text-slate-500">4 / 8 시대</div>
+        </div>
+      </div>
+
+      <!-- Direct Era Tick Buttons -->
+      <div id="era-tick-buttons" class="grid grid-cols-4 sm:grid-cols-8 gap-1.5"></div>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. HISTORICAL DATA MODEL (8 Major Era Snapshots + 10 Civilizations)
+    // =========================================================================
+    const ERAS = [
+      {
+        id: 'bc100',
+        yearLabel: 'BC 100',
+        title: '고대 제국의 팽창과 실크로드 개척',
+        shortTitle: '고대 제국',
+        file: 'world_bc100.geojson',
+        summary: '지중해에서는 로마 공화정이 패권을 넓히고, 동아시아에서는 전한(漢)의 무제가 흉노를 견제하며 비단길을 열어 동서 문명이 처음으로 간접 연결되던 시기입니다.',
+        featuredEntities: ['rome_italy', 'china', 'korea'],
+        eastWestLink: '전한 장건의 서역 파견으로 열린 실크로드가 중앙아시아를 거쳐 지중해 로마 세계와 연결되며, 비단·향신료·유리 공예가 오가는 최초의 유라시아 교역망이 형성되었습니다.',
+        flow: {
+          causes: [
+            { id: 'bc100-c1', tag: '서양 배경', title: '포에니 전쟁 승리와 지중해 장악', detail: '로마가 카르타고를 꺾고 지중해 서부 패권을 확보하면서 정복 전쟁과 속주 지배가 본격화되었습니다.', entityId: 'rome_italy' },
+            { id: 'bc100-c2', tag: '동양 배경', title: '유목 제국 흉노의 압박', detail: '초원 지대를 통일한 흉노가 한나라 북방을 위협하자 한 무제는 서역의 대월지와 동맹을 추진했습니다.', entityId: 'china' }
+          ],
+          pivots: [
+            { id: 'bc100-p1', tag: '핵심 전환', title: '로마 공화정의 팽창과 내전 조짐', detail: '정복지에서 유입된 노예와 대농장(라티푼디움) 확산으로 자영농이 몰락하며 공화정 위기가 시작됩니다.', entityId: 'rome_italy' },
+            { id: 'bc100-p2', tag: '핵심 전환', title: '한 무제의 서역 원정과 비단길 개통', detail: '장건의 사신단 파견과 하서주랑 확보로 중국과 중앙아시아·서아시아를 잇는 육상 무역로가 열렸습니다.', entityId: 'china' }
+          ],
+          effects: [
+            { id: 'bc100-e1', tag: '세계사 영향', title: '지중해 대제국 체제로의 이행', detail: '공화정의 한계는 훗날 카이사르와 아우구스투스의 제정(로마 제국) 수립으로 이어집니다.', entityId: 'rome_italy' },
+            { id: 'bc100-e2', tag: '세계사 영향', title: '유라시아 동서 교역·문화 교류 시작', detail: '중국 비단이 로마에 전해지고 불교가 중앙아시아를 거쳐 동아시아로 전파되는 기반이 마련되었습니다.', entityId: 'china' }
+          ]
+        },
+        compare: {
+          west: [
+            { title: '로마 공화정', desc: '지중해 전역을 무대로 영토를 확장했으나, 빈부 격차와 군벌화로 내란의 시대에 접어듦.', entityId: 'rome_italy' },
+            { title: '헬레니즘 왕국들', desc: '알렉산드로스 사후 분열된 프톨레마이오스(이집트)·셀레우코스 왕조가 로마의 압박을 받음.', entityId: 'rome_italy' }
+          ],
+          east: [
+            { title: '전한(漢) 무제 시대', desc: '유교를 통치 이념으로 삼고 흉노 원정, 고조선 정복(BC 108), 실크로드 개척을 추진.', entityId: 'china' },
+            { title: '한반도 초기 국가 태동', desc: '고조선 멸망 이후 부여·고구려·삼한 등 철기 문화를 바탕으로 한 여러 연맹 왕국이 성장.', entityId: 'korea' }
+          ]
+        }
+      },
+      {
+        id: 'ad100',
+        yearLabel: 'AD 100',
+        title: '팍스 로마나와 후한의 전성기',
+        shortTitle: '로마·후한',
+        file: 'world_100.geojson',
+        summary: '유라시아 서쪽의 로마 제국과 동쪽의 후한이 나란히 전성기를 누리며, 도로망·법제·제지술 등 고대 문명의 인프라가 정점에 달한 시대입니다.',
+        featuredEntities: ['rome_italy', 'china', 'korea'],
+        eastWestLink: '로마 제국과 후한은 파르티아·쿠샨 왕조를 매개로 실크로드와 인도양 계절풍 해상 무역을 통해 간접 교역했으며, 채륜의 제지술 개량은 훗날 이슬람을 거쳐 유럽 지식 혁명의 토대가 됩니다.',
+        flow: {
+          causes: [
+            { id: 'ad100-c1', tag: '서양 배경', title: '아우구스투스 제정 수립과 오현제 안정', detail: '내전을 끝낸 로마가 황제 중심의 효율적 행정망과 상비군으로 국경을 안정화했습니다.', entityId: 'rome_italy' },
+            { id: 'ad100-c2', tag: '동양 배경', title: '광무제의 후한 건국과 호족 연합', detail: '왕망의 신(新)나라 혼란을 수습한 후한이 낙양을 수도로 삼고 서역 도호부를 복원했습니다.', entityId: 'china' }
+          ],
+          pivots: [
+            { id: 'ad100-p1', tag: '핵심 전환', title: '로마 최대 영토와 도로·법제 통합', detail: '트라야누스 황제 시기 영토가 최대치에 도달하고, 로마법과 라틴어가 지중해 공통 기반이 되었습니다.', entityId: 'rome_italy' },
+            { id: 'ad100-p2', tag: '핵심 전환', title: '채륜의 제지술 개량(105년)', detail: '값싸고 가벼운 종이가 보급되면서 문서 행정과 학문·역사 기록의 속도가 획기적으로 빨라졌습니다.', entityId: 'china' }
+          ],
+          effects: [
+            { id: 'ad100-e1', tag: '세계사 영향', title: '기독교 확산과 유럽 문명의 뿌리', detail: '로마의 도로망과 도시 네트워크를 따라 초기 기독교가 지중해 전역으로 빠르게 퍼져나갔습니다.', entityId: 'rome_italy' },
+            { id: 'ad100-e2', tag: '세계사 영향', title: '동아시아 한자·유교 문화권 정착', detail: '한나라의 제도와 문자, 불교 전래가 주변국(한반도·일본·베트남)에 깊은 영향을 남겼습니다.', entityId: 'china' }
+          ]
+        },
+        compare: {
+          west: [
+            { title: '로마 제국 (오현제 시대)', desc: '지중해를 내해로 삼고 브리타니아에서 메소포타미아까지 뻗은 대제국, "로마의 평화" 실현.', entityId: 'rome_italy' },
+            { title: '파르티아 제국', desc: '이란 고원을 거점으로 로마와 동방 무역의 중계 역할을 하며 로마와 국경 대치.', entityId: 'ottoman' }
+          ],
+          east: [
+            { title: '후한(後漢)', desc: '반초의 서역 경영으로 비단길을 재장악하고 채륜의 제지술 개량 등 문화적 성취를 이룸.', entityId: 'china' },
+            { title: '한반도 삼국 성장기', desc: '고구려·백제·신라가 중앙집권적 고대 국가로 발전하기 시작하며 한 군현과 경쟁.', entityId: 'korea' }
+          ]
+        }
+      },
+      {
+        id: '1279',
+        yearLabel: '1279년',
+        title: '몽골 제국과 유라시아 대통합',
+        shortTitle: '몽골 제국',
+        file: 'world_1279.geojson',
+        summary: '칭기즈 칸이 일으킨 몽골 세력이 동아시아의 원나라(남송 멸망, 1279)부터 동유럽·중동까지 하나의 초원 제국망으로 묶으며 유라시아 교류가 폭발적으로 확대된 시기입니다.',
+        featuredEntities: ['mongol', 'china', 'korea', 'russia', 'france', 'britain'],
+        eastWestLink: '몽골의 역참제(야암)를 통한 "팍스 몽골리카"가 열리면서 마르코 폴로 같은 여행가·상인이 동서를 자유롭게 오갔고, 중국의 화약·나침반·인쇄술이 이슬람을 거쳐 유럽으로 전해졌습니다.',
+        flow: {
+          causes: [
+            { id: '1279-c1', tag: '유라시아 배경', title: '칭기즈 칸의 초원 통일과 기동전', detail: '천호제 군사 조직과 뛰어난 기병 전술로 중앙아시아·서아시아·동유럽을 연이어 정복했습니다.', entityId: 'mongol' },
+            { id: '1279-c2', tag: '서양 배경', title: '십자군 전쟁의 막바지와 교역 성장', detail: '장기화된 십자군 원정으로 교황권이 약화되는 대신 이탈리아 상업 도시와 왕권이 성장했습니다.', entityId: 'france' }
+          ],
+          pivots: [
+            { id: '1279-p1', tag: '핵심 전환', title: '쿠빌라이 칸의 남송 멸망과 원나라 통일', detail: '1279년 애산 전투로 남송이 멸망하면서 몽골(원)이 중국 전역을 지배하고 대도(베이징)를 중심으로 교역망을 통합했습니다.', entityId: 'china' },
+            { id: '1279-p2', tag: '핵심 전환', title: '역참제(야암)와 유라시아 안전 교역망', detail: '교초(지폐) 사용과 통행패(패자) 제도로 육상·해상 실크로드가 역사상 가장 활발하게 작동했습니다.', entityId: 'mongol' }
+          ],
+          effects: [
+            { id: '1279-e1', tag: '세계사 영향', title: '화약·나침반·인쇄술의 서방 전파', detail: '동아시아의 핵심 기술이 유럽으로 건너가 훗날 르네상스와 대항해시대의 결정적 촉매가 됩니다.', entityId: 'mongol' },
+            { id: '1279-e2', tag: '세계사 영향', title: '흑사병 확산과 중세 봉건제 균열', detail: '14세기 교역로를 따라 퍼진 흑사병은 유럽 인구를 급감시키며 농노제 해체를 앞당겼습니다.', entityId: 'france' }
+          ]
+        },
+        compare: {
+          west: [
+            { title: '유럽 왕권의 성장', desc: '프랑스 카페 왕조와 잉글랜드 의회 정치의 기틀이 잡히며 중세 봉건제가 서서히 변화.', entityId: 'britain' },
+            { title: '키예프 루스 붕괴와 킵차크 한국', desc: '러시아 지역이 몽골의 킵차크 한국 지배 아래 놓이며 훗날 모스크바 대공국 부상의 배경이 됨.', entityId: 'russia' }
+          ],
+          east: [
+            { title: '원(元)나라와 4한국', desc: '중국 본토를 통일한 원나라와 일·차가타이·킵차크 한국이 유라시아 대륙을 가로지르는 네트워크 구축.', entityId: 'mongol' },
+            { title: '고려의 원 간섭기', desc: '오랜 대몽 항쟁 끝에 강화 후 원의 부마국이 되었으나, 원·고려 간 문화 교류와 성리학 수용이 이루어짐.', entityId: 'korea' }
+          ]
+        }
+      },
+      {
+        id: '1500',
+        yearLabel: '1500년',
+        title: '대항해시대와 제국의 재편',
+        shortTitle: '대항해시대',
+        file: 'world_1500.geojson',
+        summary: '오스만 제국이 동지중해 무역로를 장악하자 유럽이 대서양·인도양 신항로 개척에 나섰고, 동아시아에서는 명나라와 조선이 성리학 질서를 안정시키던 세계사적 대전환기입니다.',
+        featuredEntities: ['ottoman', 'china', 'korea', 'france', 'britain', 'rome_italy', 'russia'],
+        eastWestLink: '오스만 제국의 콘스탄티노플 함락(1453)이 유럽의 신항로 개척을 자극했고, 아메리카 대륙에서 채굴된 막대한 은(銀)이 유럽을 거쳐 명나라로 유입되며 최초의 "지구적 경제망"이 탄생했습니다.',
+        flow: {
+          causes: [
+            { id: '1500-c1', tag: '지정학 원인', title: '오스만 제국의 동지중해 무역 장악', detail: '1453년 비잔티움 제국 멸망 이후 유럽 상인들은 향신료와 비단을 비싼 관세 없이 구할 새 항로가 필요했습니다.', entityId: 'ottoman' },
+            { id: '1500-c2', tag: '기술·문화 원인', title: '르네상스와 항해술(나침반·카라벨선)', detail: '인쇄술 보급과 지리학 발달, 원양 항해 선박 기술이 결합해 대양 횡단이 가능해졌습니다.', entityId: 'rome_italy' }
+          ],
+          pivots: [
+            { id: '1500-p1', tag: '핵심 전환', title: '콜럼버스 아메리카 도달(1492) · 인도 항로 개척(1498)', detail: '스페인과 포르투갈이 대서양과 희망봉을 넘어 아메리카·아시아와 직접 연결되기 시작했습니다.', entityId: 'france' },
+            { id: '1500-p2', tag: '핵심 전환', title: '명나라의 해금 정책과 조선의 문물 정비', detail: '정화의 대원정 이후 해금 정책으로 전환한 명나라는 내부 안정에 집중했고, 조선은 훈민정음 창제와 경국대전 완성으로 체제를 다졌습니다.', entityId: 'china' }
+          ],
+          effects: [
+            { id: '1500-e1', tag: '세계사 영향', title: '콜럼버스 교환과 대서양 삼각무역', detail: '감자·옥수수·고추 등 신대륙 작물이 전 세계 인구를 늘렸지만, 아메리카 원주민 문명 파괴와 노예무역의 비극도 시작되었습니다.', entityId: 'usa' },
+            { id: '1500-e2', tag: '세계사 영향', title: '유럽 중심축의 지중해 → 대서양 이동', detail: '이탈리아 도시국가에서 스페인·네덜란드·영국·프랑스로 서양 경제의 중심이 옮겨갔습니다.', entityId: 'britain' }
+          ]
+        },
+        compare: {
+          west: [
+            { title: '르네상스 절정과 신항로 개척', desc: '이탈리아에서 꽃핀 인문주의가 북유럽으로 퍼지고, 이베리아 국가들이 대서양 시대를 염.', entityId: 'rome_italy' },
+            { title: '중앙집권 절대왕정의 태동', desc: '백년전쟁을 끝낸 프랑스와 장미전쟁을 수습한 잉글랜드 튜더 왕조가 강력한 왕권을 구축.', entityId: 'britain' }
+          ],
+          east: [
+            { title: '오스만 제국의 전성기 진입', desc: '발칸 반도와 아나톨리아를 장악하고 곧 이집트·시리아까지 통합하며 지중해 최강대국으로 부상.', entityId: 'ottoman' },
+            { title: '명나라와 조선의 안정기', desc: '명나라는 세계 최대의 경제력을 유지했고, 조선은 성종~연산군 시기를 거치며 유교 국가 체제를 확립.', entityId: 'korea' }
+          ]
+        }
+      },
+      {
+        id: '1800',
+        yearLabel: '1800년',
+        title: '시민혁명, 산업혁명과 청나라의 전성기',
+        shortTitle: '혁명의 시대',
+        file: 'world_1800.geojson',
+        summary: '영국에서는 증기기관을 앞세운 산업혁명이, 미국과 프랑스에서는 자유·평등을 외친 시민혁명이 세계 질서를 뒤흔들던 시기입니다. 동아시아에서는 청나라가 최대 영토를 누리고 있었습니다.',
+        featuredEntities: ['france', 'britain', 'usa', 'china', 'russia', 'ottoman', 'korea'],
+        eastWestLink: '영국의 산업혁명 생산력이 폭발하면서 중국 차(茶)·도자기 수입으로 생긴 은 유출을 만회하려는 시도가 생겨났고, 이는 불과 40년 뒤 아편전쟁으로 이어져 동서양 역학 관계를 완전히 뒤집어 놓습니다.',
+        flow: {
+          causes: [
+            { id: '1800-c1', tag: '사상·경제 원인', title: '계몽사상과 시민 계급(부르주아)의 성장', detail: '절대왕정의 특권과 중세 신분제에 반발한 시민들이 천부인권과 국민주권을 요구했습니다.', entityId: 'france' },
+            { id: '1800-c2', tag: '기술·자본 원인', title: '영국의 석탄·식민지 시장·증기기관', detail: '풍부한 지하자원과 방대한 해외 식민지 수요가 면직물 공업의 기계화를 촉진했습니다.', entityId: 'britain' }
+          ],
+          pivots: [
+            { id: '1800-p1', tag: '핵심 전환', title: '미국 독립(1776)과 프랑스 혁명(1789)·나폴레옹 등장', detail: '최초의 민주 공화국이 탄생하고, 프랑스 혁명 이념이 나폴레옹 전쟁을 타고 유럽 전역으로 전파되었습니다.', entityId: 'france' },
+            { id: '1800-p2', tag: '핵심 전환', title: '청나라 건륭제 이후 최대 영토와 쇠퇴 조짐', detail: '티베트·신장·몽골까지 통합한 청나라는 인구 급증과 백련교의 난 등으로 내부 균열이 시작되었습니다.', entityId: 'china' }
+          ],
+          effects: [
+            { id: '1800-e1', tag: '세계사 영향', title: '자유주의·민족주의 확산과 국민국가 시대', detail: '왕의 신민이 아닌 "국민"이 주인이 되는 근대 헌정 체제와 민족 통일 운동이 19세기 유럽을 지배합니다.', entityId: 'germany' },
+            { id: '1800-e2', tag: '세계사 영향', title: '서구 산업 자본주의의 압도적 격차(대분기)', detail: '기계 공업과 군사력을 갖춘 서구 열강이 19세기 중반 이후 아시아·아프리카를 식민지화하는 힘의 격차가 벌어집니다.', entityId: 'britain' }
+          ]
+        },
+        compare: {
+          west: [
+            { title: '나폴레옹 통령 정부와 유럽 격변', desc: '프랑스 혁명의 혼란을 수습한 나폴레옹이 집권(1799)하며 유럽 봉건 질서를 뒤흔들 준비를 마침.', entityId: 'france' },
+            { title: '영국 산업혁명과 신생 미국', desc: '영국은 세계의 공장으로 도약했고, 독립한 미국은 헌법 제정 후 서부 영토 확장을 시작.', entityId: 'usa' }
+          ],
+          east: [
+            { title: '청나라 전성기의 황혼', desc: '거대한 영토와 부를 자랑했으나 서구와의 공업화 격차가 벌어지기 시작하며 폐쇄적 광둥 무역 유지.', entityId: 'china' },
+            { title: '조선 정조 서거(1800)와 세도정치 진입', desc: '실학과 개혁을 이끌던 정조가 1800년 세상을 떠나면서 조선은 19세기 세도정치의 혼란기로 접어듦.', entityId: 'korea' }
+          ]
+        }
+      },
+      {
+        id: '1914',
+        yearLabel: '1914년',
+        title: '제국주의 절정과 제1차 세계대전 발발',
+        shortTitle: '1차 대전',
+        file: 'world_1914.geojson',
+        summary: '유럽 열강과 미국·일본이 전 세계를 식민지로 분할 완료한 제국주의의 정점입니다. 독일의 부상과 동맹 대립이 사라예보 사건으로 폭발하며 인류 최초의 총력전이 시작되었습니다.',
+        featuredEntities: ['britain', 'germany', 'france', 'russia', 'ottoman', 'usa', 'china', 'korea'],
+        eastWestLink: '서구 제국주의 열강의 아시아 침탈 속에서 청나라는 신해혁명(1911)으로 무너졌고, 근대화에 성공한 일본은 한국을 병합(1910)한 뒤 1차 대전에 참전해 동아시아 패권을 노렸습니다.',
+        flow: {
+          causes: [
+            { id: '1914-c1', tag: '구조적 원인', title: '제국주의 식민지 쟁탈과 독일의 후발 도전', detail: '아프리카·아시아 분할이 끝나자 통일 독일 제국이 세계 정책(Weltpolitik)을 내걸며 영국·프랑스와 충돌했습니다.', entityId: 'germany' },
+            { id: '1914-c2', tag: '동맹 구조', title: '삼국동맹 vs 삼국협상과 발칸 화약고', detail: '유럽이 두 진영으로 쪼개진 가운데, 오스만 제국 약화로 발칸 반도의 민족주의 갈등이 극에 달했습니다.', entityId: 'ottoman' }
+          ],
+          pivots: [
+            { id: '1914-p1', tag: '핵심 전환', title: '사라예보 사건과 제1차 세계대전 발발(1914)', detail: '오스트리아 황태자 암살이 연쇄 선전포고로 번져 참호전·독가스·탱크가 동원된 총력전이 4년간 이어졌습니다.', entityId: 'germany' },
+            { id: '1914-p2', tag: '핵심 전환', title: '러시아 혁명(1917)과 미국 참전', detail: '전쟁의 참화 속에서 세계 최초의 사회주의 국가(소련)가 탄생하고, 미국의 참전으로 연합국이 승리했습니다.', entityId: 'russia' }
+          ],
+          effects: [
+            { id: '1914-e1', tag: '세계사 영향', title: '4대 제국(독일·오스트리아·오스만·러시아) 붕괴', detail: '수백 년간 이어진 유럽·중동의 전통 제국들이 해체되고 민족자결주의 물결이 식민지로 번졌습니다.', entityId: 'ottoman' },
+            { id: '1914-e2', tag: '세계사 영향', title: '베르사유 체제의 모순과 2차 대전의 씨앗', detail: '독일에 가해진 가혹한 배상금과 1929년 대공황이 맞물리며 파시즘과 나치즘이 대두하는 토양이 됩니다.', entityId: 'germany' }
+          ]
+        },
+        compare: {
+          west: [
+            { title: '대영제국과 독일 제국의 패권 충돌', desc: '전 세계 육지의 약 4분의 1을 지배하던 영국과 신흥 공업 강국 독일이 건함 경쟁 끝에 전면전 돌입.', entityId: 'britain' },
+            { title: '미국의 세계 최대 공업국 부상', desc: '초기 중립을 지키다 1917년 참전하며 전후 국제 질서를 주도하는 강대국으로 우뚝 섬.', entityId: 'usa' }
+          ],
+          east: [
+            { title: '중화민국 혼란과 군벌 시대', desc: '1911년 신해혁명으로 2천 년 황제 지배가 끝났으나, 원세개 사후 군벌 난립과 열강 간섭이 심화.', entityId: 'china' },
+            { title: '일제강점기와 독립운동 준비', desc: '1910년 국권 피탈 이후 무단통치 아래 신음했으나, 1차 대전 직후 민족자결주의 흐름과 맞물려 3·1운동으로 폭발.', entityId: 'korea' }
+          ]
+        }
+      },
+      {
+        id: '1945',
+        yearLabel: '1945년',
+        title: '제2차 세계대전 종전과 냉전 질서의 시작',
+        shortTitle: '냉전 시작',
+        file: 'world_1945.geojson',
+        summary: '인류 최악의 전쟁이 연합국의 승리로 끝나며 유엔(UN)이 출범했지만, 곧바로 미국(자본주의)과 소련(사회주의) 양극 체제의 냉전과 아시아·아프리카의 대규모 독립이 시작되었습니다.',
+        featuredEntities: ['usa', 'russia', 'germany', 'china', 'korea', 'britain', 'france'],
+        eastWestLink: '유럽에서 시작된 미·소 냉전 대립은 독일 분단뿐만 아니라 동아시아 한반도의 38선 분단과 6·25 전쟁, 그리고 중국 국공내전으로 직결되며 전 세계를 이념 전선으로 갈라놓았습니다.',
+        flow: {
+          causes: [
+            { id: '1945-c1', tag: '전쟁 배경', title: '대공황과 전체주의(나치·군국주의)의 침략', detail: '독일·이탈리아·일본 추축국의 팽창으로 유럽과 태평양 전역에서 제2차 세계대전이 벌어졌습니다.', entityId: 'germany' },
+            { id: '1945-c2', tag: '질서 재편', title: '유럽 열강의 몰락과 미·소 양강 부상', detail: '영국·프랑스가 전쟁으로 국력을 소진하면서 세계의 패권이 워싱턴과 모스크바로 완전히 넘어갔습니다.', entityId: 'usa' }
+          ],
+          pivots: [
+            { id: '1945-p1', tag: '핵심 전환', title: '독일 항복·원폭 투하·일본 항복(1945)', detail: '전쟁 종결과 함께 유엔(UN)과 브레턴우즈 경제 체제가 출범하고 핵무기 시대가 열렸습니다.', entityId: 'usa' },
+            { id: '1945-p2', tag: '핵심 전환', title: '철의 장막과 식민지 해방 물결', detail: '동유럽 공산화와 마셜 플랜으로 냉전이 공식화되는 한편, 한국·인도·동남아 등 수많은 식민지가 독립했습니다.', entityId: 'korea' }
+          ],
+          effects: [
+            { id: '1945-e1', tag: '세계사 영향', title: '독일·한반도 분단과 대리전(한국전·베트남전)', detail: '미·소 직접 충돌 대신 아시아에서 치열한 냉전 열전이 벌어지며 현대 동아시아 지형이 굳어졌습니다.', entityId: 'korea' },
+            { id: '1945-e2', tag: '세계사 영향', title: '중화인민공화국 수립(1949)과 제3세계 등장', detail: '중국 공산당의 승리와 비동맹 운동 확산으로 국제 정치가 다층화되었습니다.', entityId: 'china' }
+          ]
+        },
+        compare: {
+          west: [
+            { title: '미국 패권과 서유럽 재건', desc: '달러 기축통화 체제와 마셜 플랜·NATO 창설로 자유 진영 결속, 유럽 통합의 씨앗이 뿌려짐.', entityId: 'usa' },
+            { title: '소련의 동유럽 영향권과 독일 분할', desc: '소련이 동유럽 위성국 블록을 형성하고, 패전국 독일은 동독과 서독으로 분단됨.', entityId: 'russia' }
+          ],
+          east: [
+            { title: '대한민국 광복과 분단의 비극', desc: '1945년 8월 15일 일제에서 해방되었으나 미·소 군정과 냉전 대립 속에 남북이 갈라짐.', entityId: 'korea' },
+            { title: '중국 국공내전 재개와 아시아 탈식민지화', desc: '항일 전쟁 직후 국민당과 공산당의 내전이 재개되었고, 인도·인도네시아 등 아시아 각국이 독립 쟁취.', entityId: 'china' }
+          ]
+        }
+      },
+      {
+        id: '2000',
+        yearLabel: '2000년',
+        title: '탈냉전, 세계화와 다극화 시대',
+        shortTitle: '현대 세계',
+        file: 'world_2000.geojson',
+        summary: '소련 해체(1991)로 냉전이 막을 내리고 유럽연합(EU) 출범과 인터넷 혁명이 세계를 하나로 묶었습니다. 동시에 중국의 고속 성장과 한국 등 동아시아 경제 도약이 세계 중심축을 넓히고 있습니다.',
+        featuredEntities: ['usa', 'china', 'korea', 'germany', 'russia', 'britain', 'france', 'ottoman'],
+        eastWestLink: '냉전 종식 이후 글로벌 공급망과 인터넷이 동서양을 실시간으로 연결하면서, 서구 중심이던 세계 경제가 미국·유럽·동아시아(중국·한국·일본)가 맞물리는 다극 체제로 재편되었습니다.',
+        flow: {
+          causes: [
+            { id: '2000-c1', tag: '체제 변화', title: '소련의 경제 침체와 페레스트로이카', detail: '군비 경쟁과 계획경제 한계로 동유럽 민주화·베를린 장벽 붕괴(1989)·소련 해체(1991)가 연달아 일어났습니다.', entityId: 'russia' },
+            { id: '2000-c2', tag: '경제·기술 원인', title: '중국의 개혁개방과 IT·인터넷 혁명', detail: '덩샤오핑의 시장 개방과 WTO 가입(2001) 준비, 디지털 네트워크 확산이 세계화를 가속했습니다.', entityId: 'china' }
+          ],
+          pivots: [
+            { id: '2000-p1', tag: '핵심 전환', title: '독일 통일(1990)과 유럽연합(EU)·유로화 출범', detail: '냉전의 상징이던 분단 독일이 통일하고, 유럽 국가들이 단일 시장과 화폐 통합을 이루었습니다.', entityId: 'germany' },
+            { id: '2000-p2', tag: '핵심 전환', title: '한국의 민주화·OECD 가입과 동아시아 부상', detail: '산업화와 민주화를 동시에 이룬 대한민국이 외환위기(1997)를 극복하며 글로벌 첨단 산업 강국으로 도약했습니다.', entityId: 'korea' }
+          ],
+          effects: [
+            { id: '2000-e1', tag: '세계사 영향', title: '초연결 세계화와 신흥 강대국 부상', detail: '자본·정보·문화가 국경을 넘어 흐르며 기후위기·공급망·AI 등 인류 공통 과제가 부각되었습니다.', entityId: 'usa' },
+            { id: '2000-e2', tag: '세계사 영향', title: '21세기 신(新) 지정학 경쟁과 다극 질서', detail: '미·중 전략 경쟁, 지역 분쟁 등 과거 제국의 역사가 남긴 경계와 갈등이 오늘날 국제 뉴스로 이어지고 있습니다.', entityId: 'china' }
+          ]
+        },
+        compare: {
+          west: [
+            { title: '미국 유일 초강대국과 IT 혁명', desc: '냉전 승리 이후 글로벌 금융·기술·문화를 선도하며 21세기 디지털 시대를 개막.', entityId: 'usa' },
+            { title: '유럽연합(EU) 통합과 러시아 체제 전환', desc: '통일 독일을 중심으로 유럽 통합이 심화되는 한편, 러시아는 시장경제 전환과 국가 재건을 모색.', entityId: 'germany' }
+          ],
+          east: [
+            { title: '중국의 세계의 공장 도약', desc: '개혁개방 이후 연평균 두 자릿수 경제 성장으로 글로벌 제조업과 무역의 핵심 축으로 부상.', entityId: 'china' },
+            { title: '대한민국의 선진국 도약과 문화 확산', desc: '반도체·IT 산업 경쟁력과 민주주의 성숙을 바탕으로 아시아를 넘어 세계적 영향력을 확대.', entityId: 'korea' }
+          ]
+        }
+      }
+    ];
+
+    // 10 Core Civilizations / Countries with GeoJSON matching patterns & full cross-era flows
+    const ENTITIES = {
+      rome_italy: {
+        id: 'rome_italy',
+        family: '로마 · 이탈리아 문명권',
+        region: 'west',
+        regionLabel: '서양사',
+        color: '#c2410c',
+        coords: [12.5, 41.9],
+        labelOffset: [-6, 16],
+        matchPatterns: ['roman republic', 'roman empire', 'italy', 'papal', 'venice', 'milan', 'naples', 'piedmont', 'sardinia', 'florence', 'sicily', 'western roman', 'byzantine'],
+        eraNames: {
+          bc100: '로마 공화정',
+          ad100: '로마 제국 (팍스 로마나)',
+          '1279': '이탈리아 도시국가들 (베네치아·피렌체)',
+          '1500': '르네상스 이탈리아',
+          '1800': '이탈리아 분열기 (나폴레옹 원정)',
+          '1914': '이탈리아 왕국',
+          '1945': '이탈리아 (전후 공화국 전환)',
+          '2000': '이탈리아 공화국 (EU 창립국)'
+        },
+        snapshots: {
+          bc100: '카르타고를 꺾고 지중해의 패권을 장악한 공화정 말기. 정복 전쟁의 부가 귀족에게 집중되며 개혁과 내란의 소용돌이에 빠졌습니다.',
+          ad100: '오현제 시대의 절정기. 브리타니아부터 메소포타미아까지 뻗은 대제국이 도로망·로마법·도시 문명을 통해 지중해 세계를 하나로 통합했습니다.',
+          '1279': '통일 국가는 없었지만 베네치아·제노바·피렌체 같은 도시국가들이 지중해 무역과 금융을 장악하며 근대 자본주의의 싹을 틔웠습니다.',
+          '1500': '메디치 가문과 교황청의 후원 속에 레오나르도 다빈치·미켈란젤로가 활약한 르네상스의 본고장. 동시에 프랑스·스페인의 각축장이 되기도 했습니다.',
+          '1800': '여러 공국으로 나뉘어 있었으나 나폴레옹의 원정을 계기로 근대 법제와 이탈리아 민족 통일 의식이 싹트기 시작했습니다.',
+          '1914': '1861년 통일 이후 후발 제국주의 국가로 아프리카 진출을 시도했으며, 1차 대전에서는 초기 중립 후 연합국 측으로 참전했습니다.',
+          '1945': '무솔리니 파시즘 정권 붕괴와 2차 대전 패전 이후, 국민투표(1946)로 왕정을 폐지하고 민주 공화국으로 재출발했습니다.',
+          '2000': '유럽연합(EU)의 핵심 창립국이자 G7 선진국으로, 고대 로마와 르네상스 유산을 현대 디자인·제조업과 결합해 유지하고 있습니다.'
+        },
+        keywords: {
+          bc100: ['포에니 전쟁', '공화정 위기', '지중해 패권'],
+          ad100: ['팍스 로마나', '오현제', '로마법'],
+          '1279': ['베네치아 무역', '도시국가', '금융 발전'],
+          '1500': ['르네상스', '인문주의', '메디치 가문'],
+          '1800': ['분열과 각성', '나폴레옹 영향', '통일 태동'],
+          '1914': ['이탈리아 왕국', '후발 제국주의', '1차 대전'],
+          '1945': ['파시즘 붕괴', '공화국 전환', '전후 재건'],
+          '2000': ['EU 창립국', '유로존', 'G7']
+        },
+        causalChain: {
+          cause: '지중해 중심의 지리적 이점과 고대 그리스·로마 문화 유산의 축적',
+          pivot: '로마 제국의 법·행정 통합 → 중세 상업 도시 번영 → 르네상스 인문주의 폭발',
+          effect: '서양 법제·언어·예술·근대 금융의 기초를 형성하고 현대 유럽 통합의 토대 마련'
+        },
+        timeline: [
+          { eraId: 'bc100', year: 'BC 100', title: '공화정 팽창과 지중해 장악', note: '카르타고 격파 후 지중해 패권 확립' },
+          { eraId: 'ad100', year: 'AD 100', title: '로마 제국 최전성기', note: '트라야누스 시기 최대 영토와 팍스 로마나' },
+          { eraId: '1500', year: '1500', title: '르네상스 예술·학문 절정', note: '피렌체·로마 중심으로 근대 정신 개화' },
+          { eraId: '1914', year: '1914', title: '통일 이탈리아 왕국과 대전', note: '1861년 통일 이후 열강 경쟁 합류' },
+          { eraId: '2000', year: '2000', title: '유럽연합 핵심 공화국', note: '로마 조약(1957)에서 EU 통합으로' }
+        ]
+      },
+      china: {
+        id: 'china',
+        family: '중국 문명권',
+        region: 'east',
+        regionLabel: '동양사',
+        color: '#b91c1c',
+        coords: [108.9, 34.3],
+        labelOffset: [0, 16],
+        matchPatterns: ['han empire', 'han dynasty', 'yuan', 'ming', 'qing', 'china', 'song', 'tang', 'people\'s republic of china', 'republic of china'],
+        eraNames: {
+          bc100: '전한 (漢 · 무제 시대)',
+          ad100: '후한 (後漢)',
+          '1279': '원나라 (몽골 제국 대칸국)',
+          '1500': '명나라 (明)',
+          '1800': '청나라 (淸 · 최대 영토)',
+          '1914': '중화민국 (군벌 혼란기)',
+          '1945': '중화민국 (국공내전 직전)',
+          '2000': '중화인민공화국 (개혁개방 도약)'
+        },
+        snapshots: {
+          bc100: '한 무제가 유교를 국교화하고 흉노를 몰아내며 실크로드를 개척해 동아시아 대제국의 기틀을 확립했습니다.',
+          ad100: '채륜의 제지술 개량과 서역 경영을 통해 행정·문화·교역이 고도로 발달한 고대 동아시아의 중심지였습니다.',
+          '1279': '쿠빌라이 칸이 남송을 멸망시키고 중국 전역을 통일한 해. 동서 교역망의 종착지이자 세계 최대 도시 대도(베이징)가 번영했습니다.',
+          '1500': '한족 왕조를 되찾은 명나라가 농경과 수공업으로 세계 최대 경제력을 유지하며, 은(銀) 유입과 함께 상품 경제가 발달했습니다.',
+          '1800': '만주족이 세운 청나라가 중국 본토·몽골·티베트·신장을 아우르는 역사상 최대 판도를 구축했으나, 서구 공업화와의 격차가 벌어지기 시작했습니다.',
+          '1914': '1911년 신해혁명으로 2천 년 황제 지배가 막을 내렸지만, 중앙 권력 약화와 열강의 이권 침탈로 극심한 혼란기를 겪었습니다.',
+          '1945': '8년 항일 전쟁에서 승리했으나 국민당과 공산당의 내전이 재개되었고, 결국 1949년 중화인민공화국 수립으로 이어졌습니다.',
+          '2000': '덩샤오핑의 개혁개방 이후 고속 성장을 이어가며 WTO 가입(2001)을 앞두고 세계 제조업과 무역의 핵심 거점으로 부상했습니다.'
+        },
+        keywords: {
+          bc100: ['한 무제', '실크로드', '유교 통치'],
+          ad100: ['제지술', '후한', '동아시아 문화권'],
+          '1279': ['남송 멸망', '쿠빌라이 칸', '교초·역참'],
+          '1500': ['명나라', '해금 정책', '은 경제'],
+          '1800': ['청나라 최대 판도', '다민족 제국', '아편전쟁 전야'],
+          '1914': ['신해혁명 이후', '군벌 시대', '열강 침탈'],
+          '1945': ['항일 승리', '국공내전', '체제 격변'],
+          '2000': ['개혁개방', '세계의 공장', '경제 대국화']
+        },
+        causalChain: {
+          cause: '광활한 농경 기반과 황제 중심 관료제·유교 질서의 장기적 연속성',
+          pivot: '전통 제국의 정점(청) → 19세기 서구 충격과 근대화 진통 → 20세기 혁명과 개혁개방',
+          effect: '동아시아 문명의 중심에서 21세기 미국과 경쟁하는 글로벌 핵심 경제·지정학 축으로 재부상'
+        },
+        timeline: [
+          { eraId: 'bc100', year: 'BC 100', title: '전한 무제와 비단길 개척', note: '흉노 견제와 동서 교역로 확보' },
+          { eraId: 'ad100', year: 'AD 100', title: '후한과 제지술 개량', note: '동아시아 문자·행정 문명 확산' },
+          { eraId: '1500', year: '1500', title: '명나라 안정과 세계 은 유입', note: '아메리카 은이 모여드는 거대 시장' },
+          { eraId: '1800', year: '1800', title: '청나라 최대 영토 구축', note: '현대 중국 국경의 원형 형성' },
+          { eraId: '2000', year: '2000', title: '개혁개방과 글로벌 부상', note: '세계 최대 제조·교역 허브로 성장' }
+        ]
+      },
+      mongol: {
+        id: 'mongol',
+        family: '몽골 · 초원 유목 제국',
+        region: 'east',
+        regionLabel: '동양사',
+        color: '#0369a1',
+        coords: [103.8, 47.9],
+        labelOffset: [0, -11],
+        matchPatterns: ['mongol', 'golden horde', 'ilkhanate', 'chagatai', 'mongolia', 'xiongnu', 'oirat', 'dzungar'],
+        eraNames: {
+          bc100: '흉노 제국 (초원 패권)',
+          ad100: '북방 초원 유목 세력',
+          '1279': '몽골 제국 (원 · 4한국)',
+          '1500': '북원 · 오이라트 (초원 분열)',
+          '1800': '청나라 지배하의 몽골',
+          '1914': '외몽골 자치 선언기',
+          '1945': '몽골 인민공화국',
+          '2000': '몽골 공화국'
+        },
+        snapshots: {
+          bc100: '몽골 고원을 장악한 흉노가 전한과 대등하게 맞서며 유라시아 초원 제국의 원형을 보여주었습니다.',
+          ad100: '흉노 분열 이후 선비족 등 새로운 유목 세력이 초원의 주도권을 두고 경쟁하던 전환기였습니다.',
+          '1279': '인류 역사상 가장 넓은 연속 육지 제국. 동아시아의 원나라와 서쪽 3개 한국이 역참제로 연결되어 유라시아 대통합을 이루었습니다.',
+          '1500': '명나라에 밀려 초원으로 돌아간 북원과 오이라트 세력이 만리장성 너머에서 명나라와 대치했습니다.',
+          '1800': '청나라가 내·외몽골과 준가르를 복속시키며 초원 유목 제국의 독립적 군사 위협 시대가 막을 내렸습니다.',
+          '1914': '청나라 멸망(1911)을 틈타 외몽골이 독립을 선언했으나 중국과 러시아 사이에서 불안정한 자치 상태에 놓였습니다.',
+          '1945': '소련의 영향 아래 사회주의 국가로 유지되며 2차 대전 종전과 함께 국제적 독립 지위를 굳혔습니다.',
+          '2000': '1990년 민주화 이후 러시아와 중국 사이에서 자원 외교와 민주 공화정을 이어가고 있습니다.'
+        },
+        keywords: {
+          bc100: ['흉노', '초원 길', '유목 기병'],
+          ad100: ['선비족 부상', '초원 재편'],
+          '1279': ['팍스 몽골리카', '역참제', '동서 기술 전파'],
+          '1500': ['북원', '만리장성 대치'],
+          '1800': ['청 복속', '초원 시대 저묾'],
+          '1914': ['외몽골 독립 선언', '러·중 사이'],
+          '1945': ['몽골 인민공화국', '소련 우방'],
+          '2000': ['민주화', '내륙국 외교']
+        },
+        causalChain: {
+          cause: '초원 기동력과 칭기즈 칸의 개방적 인재·종교·교역 통합 전략',
+          pivot: '13세기 유라시아 전역 정복과 역참제 구축으로 대륙 간 장벽 해체',
+          effect: '화약·나침반·인쇄술이 서방으로 전해지며 근대 유럽 도약의 씨앗을 뿌림'
+        },
+        timeline: [
+          { eraId: 'bc100', year: 'BC 100', title: '흉노 초원 제국', note: '한나라와 맞선 최초의 초원 대제국' },
+          { eraId: '1279', year: '1279', title: '몽골 제국 최대 판도', note: '유라시아를 하나로 묶은 팍스 몽골리카' },
+          { eraId: '1500', year: '1500', title: '북원과 초원 회귀', note: '명나라 북방에서 유목 세력 유지' },
+          { eraId: '1800', year: '1800', title: '청나라 제국권 편입', note: '유목 제국 패권 시대의 종료' },
+          { eraId: '2000', year: '2000', title: '현대 몽골 공화국', note: '냉전 이후 민주화 및 시장경제 전환' }
+        ]
+      },
+      ottoman: {
+        id: 'ottoman',
+        family: '오스만 · 튀르키예 문명권',
+        region: 'east',
+        regionLabel: '서아시아·이슬람',
+        color: '#047857',
+        coords: [29.0, 41.0],
+        labelOffset: [16, 15],
+        matchPatterns: ['ottoman', 'turkey', 'anatolia', 'seljuk', 'rum', 'parthia', 'mamluk'],
+        eraNames: {
+          bc100: '아나톨리아 · 헬레니즘 왕국',
+          ad100: '로마 속주 아나톨리아 / 파르티아',
+          '1279': '룸 셀주크 쇠퇴 · 오스만 태동 직전',
+          '1500': '오스만 제국 (지중해 대팽창)',
+          '1800': '오스만 제국 (유럽의 병자 위기 시작)',
+          '1914': '오스만 제국 (1차 대전 동맹국)',
+          '1945': '튀르키예 공화국 (중립 외교)',
+          '2000': '튀르키예 공화국 (유라시아 가교)'
+        },
+        snapshots: {
+          bc100: '동서 교차로인 아나톨리아에서 폰토스 등 헬레니즘 왕국들이 로마의 동진에 맞서던 시기입니다.',
+          ad100: '서부는 로마 제국의 풍요로운 속주로, 동쪽 이란 고원은 파르티아가 지배하며 동서 무역의 관문이 되었습니다.',
+          '1279': '몽골 침입으로 룸 셀주크가 무너지면서, 아나톨리아 서북부 변경에서 훗날 대제국이 될 오스만 베이국이 싹트기 직전이었습니다.',
+          '1500': '1453년 콘스탄티노플을 점령한 오스만 제국이 발칸 반도와 동지중해를 장악하며 유럽과 이슬람 세계를 잇는 최강대국으로 군림했습니다.',
+          '1800': '광대한 영토를 유지했으나 러시아의 남하와 유럽의 산업화·민족주의 확산 앞에서 군사·재정 개혁 압박에 직면했습니다.',
+          '1914': '독일·오스트리아 편으로 1차 대전에 참전했다가 패배하면서 600년 제국이 해체되고 중동 국경이 새로 그려졌습니다.',
+          '1945': '케말 아타튀르크의 세속화 개혁으로 세워진 튀르키예 공화국이 2차 대전 대부분 기간 중립을 지키며 국가를 보전했습니다.',
+          '2000': 'NATO 회원국이자 유럽과 중동을 잇는 전략적 요충지로, EU 가입 논의와 지역 강국 외교를 병행했습니다.'
+        },
+        keywords: {
+          bc100: ['아나톨리아', '동서 교차로'],
+          ad100: ['동부 속주', '중계 무역'],
+          '1279': ['셀주크 쇠퇴', '오스만 태동'],
+          '1500': ['콘스탄티노플 함락', '동지중해 패권', '신항로 자극'],
+          '1800': ['탄지마트 전야', '러시아 남하 견제'],
+          '1914': ['1차 대전 패전', '제국 해체', '중동 재편'],
+          '1945': ['아타튀르크 유산', '세속 공화국'],
+          '2000': ['NATO 요충지', '유라시아 가교']
+        },
+        causalChain: {
+          cause: '유럽과 아시아를 잇는 보스포루스 해협 장악과 이슬람 제국의 군사·관용 행정',
+          pivot: '1453년 비잔티움 멸망으로 동지중해 독점 → 유럽의 대항해시대 촉발',
+          effect: '1차 대전 후 해체 과정이 오늘날 발칸·중동 분쟁 지도의 직접적 배경으로 남음'
+        },
+        timeline: [
+          { eraId: '1500', year: '1500', title: '오스만 제국 지중해 패권', note: '콘스탄티노플 함락 후 유럽 위협' },
+          { eraId: '1800', year: '1800', title: '제국의 수세와 근대화 압박', note: '유럽 열강·발칸 민족주의와 충돌' },
+          { eraId: '1914', year: '1914', title: '제1차 세계대전과 제국 붕괴', note: '600년 제국 해체 및 중동 분할' },
+          { eraId: '1945', year: '1945', title: '현대 튀르키예 공화국 안착', note: '세속주의 개혁과 전후 냉전 요충지' },
+          { eraId: '2000', year: '2000', title: '유럽·중동의 전략적 가교', note: 'NATO 핵심국이자 지역 강국' }
+        ]
+      },
+      britain: {
+        id: 'britain',
+        family: '영국 · 대영제국',
+        region: 'west',
+        regionLabel: '서양사',
+        color: '#be123c',
+        coords: [-0.1, 51.5],
+        labelOffset: [-22, -11],
+        matchPatterns: ['united kingdom', 'great britain', 'british', 'england', 'scotland', 'uk'],
+        eraNames: {
+          bc100: '브리타니아 (켈트 부족 시대)',
+          ad100: '로마 속주 브리타니아',
+          '1279': '잉글랜드 왕국 (의회 정치 태동)',
+          '1500': '잉글랜드 튜더 왕조',
+          '1800': '대영제국 (산업혁명 중심지)',
+          '1914': '대영제국 (해가 지지 않는 나라)',
+          '1945': '영국 (2차 대전 승전·탈식민지 시작)',
+          '2000': '영국 (현대 금융·의회 민주주의)'
+        },
+        snapshots: {
+          bc100: '로마의 정복 이전 켈트계 부족들이 살던 대서양 변방의 섬이었습니다.',
+          ad100: '로마 제국의 최서북단 속주로 편입되어 하드리아누스 방벽과 런디니움(런던) 같은 도시가 건설되었습니다.',
+          '1279': '마그나 카르타(1215) 이후 에드워드 1세 시기 의회 제도가 자리 잡으며 왕권 견제의 전통이 시작되었습니다.',
+          '1500': '장미전쟁을 끝낸 튜더 왕조가 중앙집권을 이루며 곧 해상 강국으로 도약할 기반을 닦았습니다.',
+          '1800': '세계 최초로 산업혁명이 본격화되고 아일랜드와 통합(1801)을 앞둔 시기. 강력한 해군력으로 나폴레옹에 맞섰습니다.',
+          '1914': '인도·캐나다·호주·아프리카를 아우르며 세계 최대 식민 제국과 파운드화 금융 패권을 누렸지만, 독일과의 경쟁 끝에 1차 대전에 돌입했습니다.',
+          '1945': '처칠의 지도 아래 나치 독일을 막아내며 승전국이 되었으나, 막대한 전쟁 비용으로 패권을 미국에 넘기고 인도 등 식민지 독립을 맞게 됩니다.',
+          '2000': '영연방과 런던 금융 허브를 바탕으로 EU 내에서 독자적 위상을 유지하며 글로벌 소프트파워 강국으로 자리했습니다.'
+        },
+        keywords: {
+          bc100: ['켈트족', '변방 섬'],
+          ad100: ['로마 속주', '하드리아누스 방벽'],
+          '1279': ['마그나 카르타', '의회 기원'],
+          '1500': ['튜더 왕조', '해상 진출 준비'],
+          '1800': ['산업혁명', '증기기관', '세계의 공장'],
+          '1914': ['대영제국 절정', '삼국협상', '해군 패권'],
+          '1945': ['승전과 쇠퇴', '탈식민지화', '복지국가'],
+          '2000': ['글로벌 금융', '의회 민주주의']
+        },
+        causalChain: {
+          cause: '섬나라의 안보적 이점, 의회 정치 안정, 풍부한 석탄과 해외 무역 자본',
+          pivot: '18세기 산업혁명 선도 → 19세기 해군력 기반 대영제국 건설',
+          effect: '근대 자본주의·의회제·영어를 전 세계 표준으로 확산시켰으나, 양차 대전 후 패권을 미국에 이양'
+        },
+        timeline: [
+          { eraId: '1279', year: '1279', title: '마그나 카르타와 의회 태동', note: '법의 지배와 입헌정치의 뿌리' },
+          { eraId: '1500', year: '1500', title: '튜더 왕조와 해상 도약 준비', note: '대서양 시대를 향한 중앙집권' },
+          { eraId: '1800', year: '1800', title: '산업혁명과 세계의 공장', note: '인류 최초의 기계화·공업화 실현' },
+          { eraId: '1914', year: '1914', title: '대영제국 최전성기와 1차 대전', note: '전 세계 육지 1/4 지배와 독일 충돌' },
+          { eraId: '1945', year: '1945', title: '2차 대전 승전과 제국 해체', note: '인도 독립 등 탈식민지화 가속' }
+        ]
+      },
+      france: {
+        id: 'france',
+        family: '프랑스 문명권',
+        region: 'west',
+        regionLabel: '서양사',
+        color: '#2563eb',
+        coords: [2.35, 48.85],
+        labelOffset: [-28, 4],
+        matchPatterns: ['france', 'french', 'gaul', 'frank'],
+        eraNames: {
+          bc100: '갈리아 (켈트 지역)',
+          ad100: '로마 속주 갈리아',
+          '1279': '프랑스 왕국 (카페 왕조)',
+          '1500': '프랑스 왕국 (발루아 왕조)',
+          '1800': '프랑스 제1공화국 (나폴레옹 통령)',
+          '1914': '프랑스 제3공화국 (식민 제국)',
+          '1945': '프랑스 (해방과 유엔 상임이사국)',
+          '2000': '프랑스 공화국 (EU 핵심 축)'
+        },
+        snapshots: {
+          bc100: '훗날 카이사르의 갈리아 원정(BC 58~51)으로 로마에 편입되기 직전의 독립 켈트 부족 사회였습니다.',
+          ad100: '로마화가 빠르게 진행되어 포도주 생산과 라틴어 기반 문화가 정착된 핵심 속주였습니다.',
+          '1279': '카페 왕조가 지방 영주들을 누르고 왕권을 강화하며 서유럽의 중심 왕국으로 부상하던 시기입니다.',
+          '1500': '백년전쟁 승리 이후 중앙집권 절대왕정의 기틀을 닦고 이탈리아 전쟁에 개입하며 르네상스 문화를 적극 수용했습니다.',
+          '1800': '1789년 프랑스 혁명으로 구체제를 무너뜨린 뒤 나폴레옹이 집권해 혁명 이념과 근대 민법전을 유럽 전역에 전파하기 시작했습니다.',
+          '1914': '아프리카와 인도차이나에 거대한 식민지를 보유했으며, 보불전쟁(1871) 패배의 설욕과 독일 견제를 위해 영·러와 삼국협상을 맺었습니다.',
+          '1945': '독일 점령에서 해방된 뒤 드골을 중심으로 국가를 재건하고 유엔 안보리 상임이사국 지위를 확보했습니다.',
+          '2000': '독일과 함께 유럽연합(EU) 통합을 이끄는 양대 축이자 핵보유국·문화 강국으로 자리매김했습니다.'
+        },
+        keywords: {
+          bc100: ['갈리아', '켈트 문화'],
+          ad100: ['로마 속주', '라틴화'],
+          '1279': ['카페 왕조', '왕권 강화'],
+          '1500': ['백년전쟁 후', '절대왕정 태동'],
+          '1800': ['프랑스 혁명', '인권선언', '나폴레옹'],
+          '1914': ['삼국협상', '서부전선', '식민 제국'],
+          '1945': ['파리 해방', '안보리 상임이사국'],
+          '2000': ['EU 주도국', '유로화 출범']
+        },
+        causalChain: {
+          cause: '절대왕정의 재정 위기, 계몽사상 확산, 시민 계급의 정치적 권리 요구',
+          pivot: '1789년 프랑스 혁명과 나폴레옹 법전 → 유럽 전역에 자유주의·민족주의 전파',
+          effect: '근대 인권·공화정·국민주권 사상의 교과서가 되었고, 전후 독·불 화해로 유럽 통합을 견인'
+        },
+        timeline: [
+          { eraId: '1279', year: '1279', title: '카페 왕조와 왕권 신장', note: '서유럽 봉건 질서 속 중앙집권화' },
+          { eraId: '1500', year: '1500', title: '르네상스 수용과 강대국화', note: '백년전쟁 종결 후 대륙 강국 도약' },
+          { eraId: '1800', year: '1800', title: '프랑스 혁명과 나폴레옹', note: '구체제 타파 및 근대 시민사회 개막' },
+          { eraId: '1914', year: '1914', title: '제1차 세계대전 서부전선', note: '독일과 치열한 참호전 끝에 승전' },
+          { eraId: '2000', year: '2000', title: '유럽 통합의 핵심 파트너', note: '독일과의 화해로 EU 출범 주도' }
+        ]
+      },
+      usa: {
+        id: 'usa',
+        family: '미국 (아메리카)',
+        region: 'west',
+        regionLabel: '서양사',
+        color: '#1d4ed8',
+        coords: [-98.5, 39.8],
+        labelOffset: [0, -11],
+        matchPatterns: ['united states', 'usa', 'thirteen colonies', 'america'],
+        eraNames: {
+          bc100: '북아메리카 원주민 문화권',
+          ad100: '북아메리카 원주민 사회',
+          '1279': '미시시피 문명 · 원주민 사회',
+          '1500': '유럽인 도래 직후의 아메리카',
+          '1800': '미합중국 (독립 직후 신생 공화국)',
+          '1914': '미합중국 (세계 최대 공업국)',
+          '1945': '미합중국 (자유 진영 초강대국)',
+          '2000': '미합중국 (탈냉전 유일 초강대국)'
+        },
+        snapshots: {
+          bc100: '유라시아와 단절된 상태에서 다양한 아메리카 원주민 부족들이 독자적 농경·수렵 문화를 영위했습니다.',
+          ad100: '북미 동부의 호프웰 문화 등 독자적 교역망과 거대 분구(마운드) 문화가 번성했습니다.',
+          '1279': '미시시피강 유역의 카호키아를 중심으로 대규모 원주민 도시 문명이 발전했습니다.',
+          '1500': '콜럼버스 도달(1492) 직후 유럽 열강의 아메리카 진출이 시작되며 원주민 사회가 격변을 맞기 직전이었습니다.',
+          '1800': '영국에서 독립(1776)해 세계 최초의 근대 성문헌법을 채택한 신생 민주 공화국. 곧 루이지애나 매입(1803)으로 대륙 횡단 팽창에 나섭니다.',
+          '1914': '남북전쟁 이후 폭발적인 철도·철강·석유 산업화로 세계 1위 공업국이 되었으며, 1차 대전 참전으로 국제 무대의 주역으로 떠올랐습니다.',
+          '1945': '2차 대전 연합국 승리를 이끌고 핵무기와 달러 기축통화, 유엔 본부를 바탕으로 서방 자유 진영을 대표하는 초강대국이 되었습니다.',
+          '2000': '소련 해체 이후 냉전의 승자로 남아 실리콘밸리 IT 혁명과 글로벌 금융·군사 패권을 주도했습니다.'
+        },
+        keywords: {
+          bc100: ['원주민 문명', '독자 발전'],
+          ad100: ['호프웰 문화'],
+          '1279': ['미시시피 문명', '카호키아'],
+          '1500': ['신대륙 조우', '콜럼버스 교환'],
+          '1800': ['독립선언', '연방헌법', '서부 개척'],
+          '1914': ['세계 1위 공업국', '1차 대전 참전'],
+          '1945': ['브레턴우즈 체제', '냉전 주도', 'UN 출범'],
+          '2000': ['IT 혁명', '세계화 주도', '초강대국']
+        },
+        causalChain: {
+          cause: '영국 식민지 과세 저항 → 계몽주의 기반 독립(1776)과 광활한 대륙 자원 확보',
+          pivot: '19세기 대륙 횡단 산업화 → 양차 세계대전 승리로 유럽 패권 승계',
+          effect: '달러·UN·인터넷으로 대표되는 현대 국제 질서와 세계화 시스템의 설계자 역할'
+        },
+        timeline: [
+          { eraId: '1500', year: '1500', title: '유럽과의 조우와 격변 시작', note: '대서양 항로 개척으로 신구대륙 연결' },
+          { eraId: '1800', year: '1800', title: '미합중국 건국과 서부 확장', note: '최초의 근대 민주 공화국 출범' },
+          { eraId: '1914', year: '1914', title: '산업 대국 부상과 대전 개입', note: '유럽 중심 세계사의 판도 변화' },
+          { eraId: '1945', year: '1945', title: '자유 진영 초강대국 등극', note: '소련과 냉전 대립 및 국제기구 주도' },
+          { eraId: '2000', year: '2000', title: '탈냉전 패권과 디지털 혁명', note: '인터넷·글로벌 금융 중심지' }
+        ]
+      },
+      germany: {
+        id: 'germany',
+        family: '독일 · 중부유럽',
+        region: 'west',
+        regionLabel: '서양사',
+        color: '#4338ca',
+        coords: [10.45, 51.16],
+        labelOffset: [12, -12],
+        matchPatterns: ['germany', 'german', 'holy roman', 'prussia', 'west germany', 'east germany', 'austria', 'habsburg'],
+        eraNames: {
+          bc100: '게르만 부족 지대',
+          ad100: '게르마니아 (로마 북방 국경)',
+          '1279': '신성로마제국 (제후 분권기)',
+          '1500': '신성로마제국 (종교개혁 전야)',
+          '1800': '프로이센 · 신성로마제국 해체 직전',
+          '1914': '독일 제국 (비스마르크 통일 이후)',
+          '1945': '독일 (패전 및 4개국 분할 점령)',
+          '2000': '통일 독일 연방공화국 (EU 경제 엔진)'
+        },
+        snapshots: {
+          bc100: '라인강과 도나우강 북쪽에 게르만계 부족들이 정착해 살던 숲과 평원의 지대였습니다.',
+          ad100: '로마 제국이 토이토부르크 숲 전투 패배 이후 라인강을 국경선으로 삼으며 게르만족과 대치했습니다.',
+          '1279': '신성로마제국이라는 큰 틀 아래 수많은 제후국과 자유도시가 분립하며 합스부르크 가문이 부상하기 시작했습니다.',
+          '1500': '합스부르크 가문이 황제위를 잇는 가운데, 곧 마르틴 루터의 종교개혁(1517)이 폭발해 유럽 기독교 세계가 갈라지게 됩니다.',
+          '1800': '나폴레옹 전쟁의 충격으로 1806년 신성로마제국이 해체되고, 프로이센을 중심으로 독일 통일 열망이 싹텄습니다.',
+          '1914': '1871년 프로이센 주도로 통일을 이룬 독일 제국이 유럽 최강의 공업·군사력으로 부상하며 1차 세계대전의 중심에 섰습니다.',
+          '1945': '나치 정권의 침략 전쟁과 홀로코스트의 비극 끝에 패망하여 미·영·프·소 4개국에 분할 점령되었고 냉전의 최전선이 되었습니다.',
+          '2000': '1989년 베를린 장벽 붕괴와 1990년 평화적 통일 이후, 과거사 반성을 토대로 유럽연합(EU) 최대 경제 대국으로 자리했습니다.'
+        },
+        keywords: {
+          bc100: ['게르만 부족'],
+          ad100: ['라인강 국경', '로마 대치'],
+          '1279': ['신성로마제국', '제후 분권'],
+          '1500': ['합스부르크', '종교개혁 전야'],
+          '1800': ['프로이센 부상', '독일 민족주의'],
+          '1914': ['독일 제국', '삼국동맹', '1차 대전'],
+          '1945': ['나치 패망', '동서 분단', '냉전 최전선'],
+          '2000': ['독일 통일', 'EU 경제 중심']
+        },
+        causalChain: {
+          cause: '오랜 분열(신성로마제국)을 딛고 1871년 뒤늦게 이룬 강력한 국민국가 통일',
+          pivot: '후발 제국주의 팽창이 양차 세계대전과 분단으로 귀결 → 냉전 종식과 평화적 통일(1990)',
+          effect: '전쟁의 참화에 대한 철저한 반성을 바탕으로 유럽 통합(EU)의 핵심 견인차로 탈바꿈'
+        },
+        timeline: [
+          { eraId: '1500', year: '1500', title: '신성로마제국과 종교개혁 전야', note: '1517년 루터의 종교개혁으로 유럽 재편' },
+          { eraId: '1800', year: '1800', title: '프로이센 성장과 제국 해체', note: '나폴레옹 전쟁 속 독일 통일 의식 각성' },
+          { eraId: '1914', year: '1914', title: '통일 독일 제국과 1차 대전', note: '유럽 최강 공업국으로 기존 열강에 도전' },
+          { eraId: '1945', year: '1945', title: '패망과 동서독 분단', note: '베를린 장벽으로 상징되는 냉전 최전선' },
+          { eraId: '2000', year: '2000', title: '통일 독일과 EU 핵심국', note: '1990년 통일 후 유럽 경제 중심축' }
+        ]
+      },
+      russia: {
+        id: 'russia',
+        family: '러시아 · 소련',
+        region: 'west',
+        regionLabel: '유라시아·서양사',
+        color: '#0f766e',
+        coords: [37.6, 55.75],
+        labelOffset: [18, -11],
+        matchPatterns: ['russia', 'ussr', 'soviet', 'muscovy', 'moscow', 'kievan rus', 'novgorod'],
+        eraNames: {
+          bc100: '스텝 유목 지대 (사르마티아)',
+          ad100: '동유럽 스텝 · 슬라브 태동기',
+          '1279': '킵차크 한국 지배하의 루스 공국들',
+          '1500': '모스크바 대공국 (몽골 독립 직후)',
+          '1800': '러시아 제국 (시베리아·유럽 대제국)',
+          '1914': '러시아 제국 (혁명 전야 · 1차 대전)',
+          '1945': '소련 (사회주의 초강대국)',
+          '2000': '러시아 연방 (탈소련 체제 전환)'
+        },
+        snapshots: {
+          bc100: '흑해 북안과 유라시아 초원에서 기마 유목민들이 활동하던 시대입니다.',
+          ad100: '동유럽 삼림 지대에 슬라브족의 선조들이 정착하며 부족 사회를 형성했습니다.',
+          '1279': '몽골의 침공 이후 킵차크 한국의 지배를 받으며, 훗날 모스크바 대공국이 세력을 키우는 배경이 되었습니다.',
+          '1500': '이반 3세가 몽골 지배에서 완전히 독립(1480)하고 "제3의 로마"를 표방하며 통일 러시아의 기틀을 세웠습니다.',
+          '1800': '표트르 대제와 예카테리나 여제의 서구화·팽창 정책으로 발트해에서 태평양(알래스카)까지 뻗은 대제국이 되었습니다.',
+          '1914': '세르비아를 지원하며 1차 대전에 참전했으나 전쟁의 참화와 식량난으로 1917년 볼셰비키 혁명이 폭발해 제정이 붕괴했습니다.',
+          '1945': '스탈린그라드 전투 등에서 막대한 희생을 치르며 나치 독일을 격퇴하고, 동유럽을 영향권에 둔 미국 맞수 초강대국으로 올라섰습니다.',
+          '2000': '1991년 소련 해체 이후 극심한 경제 혼란을 거쳐 에너지 자원을 바탕으로 국가 재건과 영향력 회복을 모색했습니다.'
+        },
+        keywords: {
+          bc100: ['유라시아 초원'],
+          ad100: ['슬라브 정착'],
+          '1279': ['킵차크 한국', '루스 공국'],
+          '1500': ['모스크바 대공국', '몽골 독립'],
+          '1800': ['러시아 제국', '서구화', '남하 정책'],
+          '1914': ['삼국협상', '1917년 혁명 전야'],
+          '1945': ['소련 초강대국', '동유럽 블록', '냉전 양극'],
+          '2000': ['소련 해체 이후', '러시아 연방']
+        },
+        causalChain: {
+          cause: '광대한 유라시아 내륙 평원과 부동항을 향한 지속적 팽창 욕구',
+          pivot: '1917년 세계 최초 사회주의 혁명(소련 수립) → 2차 대전 승리로 양극 체제 구축',
+          effect: '1991년 소련 해체로 냉전은 끝났으나, 구소련 공간의 지정학적 여진이 21세기까지 지속'
+        },
+        timeline: [
+          { eraId: '1500', year: '1500', title: '모스크바 대공국 독립', note: '몽골 지배 종식과 차르 체제 시작' },
+          { eraId: '1800', year: '1800', title: '유라시아 대제국 완성', note: '서구화 개혁과 시베리아·유럽 팽창' },
+          { eraId: '1914', year: '1914', title: '1차 대전과 볼셰비키 혁명', note: '제정 붕괴 및 세계 최초 사회주의 국가' },
+          { eraId: '1945', year: '1945', title: '소련 초강대국과 냉전 개막', note: '미국과 세계를 양분한 이념 대립' },
+          { eraId: '2000', year: '2000', title: '소련 해체와 러시아 연방', note: '체제 전환과 다극 질서 속 재편' }
+        ]
+      },
+      korea: {
+        id: 'korea',
+        family: '한반도 (한국사 ↔ 세계사)',
+        region: 'east',
+        regionLabel: '동양사',
+        color: '#d97706',
+        coords: [127.0, 37.55],
+        labelOffset: [16, 4],
+        matchPatterns: ['korea', 'joseon', 'goryeo', 'choson', 'south korea', 'north korea', 'goguryeo', 'silla', 'baekje', 'gojoseon'],
+        eraNames: {
+          bc100: '고조선 멸망 직후 · 초기 국가',
+          ad100: '삼국 시대 태동기 (고구려·백제·신라)',
+          '1279': '고려 (원 간섭기)',
+          '1500': '조선 (전기 유교 문물 안정기)',
+          '1800': '조선 (정조 서거 · 세도정치 진입)',
+          '1914': '일제강점기 (무단통치 · 독립운동 태동)',
+          '1945': '광복과 38선 분단',
+          '2000': '대한민국 (선진 민주·첨단 산업국) / 북한'
+        },
+        snapshots: {
+          bc100: 'BC 108년 한 무제의 침공으로 고조선이 멸망한 직후, 부여·고구려·삼한 등 철기 기반 연맹 왕국들이 성장하던 시기입니다.',
+          ad100: '고구려·백제·신라가 중앙집권 고대 국가로 발돋움하며 한반도와 만주의 주도권을 다투기 시작했습니다.',
+          '1279': '30여 년의 대몽 항쟁 끝에 강화한 고려가 원의 간섭을 받으면서도 독자 왕조를 유지하고, 성리학·목화 등 대륙 문물을 수용했습니다.',
+          '1500': '1392년 건국된 조선이 훈민정음 창제와 경국대전 완성을 거쳐 성리학 기반의 안정된 관료 국가를 운영하던 시기입니다.',
+          '1800': '탕평책과 실학을 이끌던 정조가 1800년 서거하면서 세도정치가 시작되었고, 서구 제국주의 파고에 대비할 골든타임을 놓치는 계기가 됩니다.',
+          '1914': '제국주의 열강 각축 속에 1910년 일제에 국권을 빼앗겼으나, 국내외에서 독립운동 기반을 다지며 1919년 3·1운동으로 이어졌습니다.',
+          '1945': '2차 대전 종전과 함께 광복을 맞았지만 미·소 냉전 대립의 최전선이 되어 38선으로 남북이 분단되는 비극을 겪었습니다.',
+          '2000': '전쟁의 폐허에서 산업화와 민주화를 동시에 달성하고 1997년 외환위기까지 극복하며 IT·문화 강국으로 세계 무대에 우뚝 섰습니다.'
+        },
+        keywords: {
+          bc100: ['고조선 이후', '철기 연맹국'],
+          ad100: ['삼국 성장', '고대 국가화'],
+          '1279': ['고려', '대몽 항쟁', '원 간섭기'],
+          '1500': ['조선 전기', '훈민정음', '성리학 체제'],
+          '1800': ['정조 서거', '세도정치', '실학'],
+          '1914': ['일제강점기', '독립운동', '제국주의 파고'],
+          '1945': ['8·15 광복', '냉전과 분단'],
+          '2000': ['산업화·민주화', 'IT 강국', '글로벌 도약']
+        },
+        causalChain: {
+          cause: '대륙(중국·몽골·러시아)과 해양(일본·미국) 세력이 맞부딪히는 반도 지정학',
+          pivot: '제국주의 침탈(1910)과 냉전 분단(1945)이라는 세계사적 시련을 정면으로 통과',
+          effect: '전후 세계에서 드물게 식민지·전쟁을 딛고 산업화와 민주화를 동시에 이룬 모범 사례로 도약'
+        },
+        timeline: [
+          { eraId: '1279', year: '1279', title: '고려와 몽골 제국 네트워크', note: '대몽 항쟁 이후 대륙과 교류 확대' },
+          { eraId: '1500', year: '1500', title: '조선 전기 문물 완성', note: '훈민정음·경국대전으로 체제 안정' },
+          { eraId: '1800', year: '1800', title: '정조 서거와 19세기 위기', note: '세도정치 속 서구 열강 접근' },
+          { eraId: '1945', year: '1945', title: '광복과 냉전 최전선 분단', note: '2차 대전 종전과 미·소 대립 직격' },
+          { eraId: '2000', year: '2000', title: '대한민국 글로벌 선진국 도약', note: '민주화·첨단 산업·문화 강국 성장' }
+        ]
+      }
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      eraIndex: 3, // Starts at 1500년 (대항해시대와 제국의 재편)
+      activeTab: 'map', // 'map' | 'flow' | 'compare'
+      selectedEntityId: 'ottoman',
+      selectedRawFeature: null, // For non-featured GeoJSON polities clicked on map
+      flowScope: 'era', // 'era' | 'entity'
+      selectedFlowNodeId: '1500-c1',
+      regionFilter: 'all', // 'all' | 'west' | 'east'
+      isPlaying: false,
+      playTimer: null,
+      geoCache: new Map(),
+      worldLandGeo: null,
+      worldCountriesGeo: null,
+      currentHistoricalGeo: null,
+      mapFallbackMode: false
+    };
+
+    // =========================================================================
+    // 3. MAP RENDERING ENGINE (D3 + TopoJSON + historical-basemaps GeoJSON)
+    // =========================================================================
+    const WORLD_ATLAS_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json';
+    const HIST_BASE_URL = 'https://cdn.jsdelivr.net/gh/aourednik/historical-basemaps@master/geojson/';
+
+    let mapSvg, mapRootG, landLayerG, territoryLayerG, markerLayerG;
+    let mapProjection, mapPath, mapZoom;
+    let mapWidth = 840, mapHeight = 490;
+
+    function matchEntityFromFeature(feature) {
+      if (!feature || !feature.properties) return null;
+      const name = (feature.properties.NAME || feature.properties.name || '').toLowerCase();
+      const subj = (feature.properties.SUBJECTO || '').toLowerCase();
+      const combined = `${name} ${subj}`;
+      if (!combined.trim()) return null;
+
+      // Priority order to avoid overly broad matches colliding
+      const priority = ['korea', 'mongol', 'ottoman', 'china', 'usa', 'britain', 'france', 'germany', 'russia', 'rome_italy'];
+      for (const id of priority) {
+        const entity = ENTITIES[id];
+        if (entity.matchPatterns.some(p => combined.includes(p))) {
+          return entity;
+        }
+      }
+      return null;
+    }
+
+    function initMap() {
+      const container = document.getElementById('map-container');
+      const rect = container.getBoundingClientRect();
+      mapWidth = Math.max(rect.width || 840, 320);
+      mapHeight = Math.max(rect.height || 490, 360);
+
+      mapSvg = d3.select('#world-map-svg')
+        .attr('viewBox', `0 0 ${mapWidth} ${mapHeight}`)
+        .attr('preserveAspectRatio', 'xMidYMid meet');
+
+      mapSvg.selectAll('*').remove();
+
+      mapProjection = d3.geoNaturalEarth1()
+        .scale(mapWidth / 5.4)
+        .translate([mapWidth / 2, mapHeight / 1.92]);
+
+      mapPath = d3.geoPath().projection(mapProjection);
+
+      mapRootG = mapSvg.append('g').attr('class', 'map-root');
+
+      // Graticule (subtle latitude/longitude lines)
+      const graticule = d3.geoGraticule10();
+      mapRootG.append('path')
+        .datum(graticule)
+        .attr('d', mapPath)
+        .attr('fill', 'none')
+        .attr('stroke', '#93c5fd')
+        .attr('stroke-opacity', 0.35)
+        .attr('stroke-width', 0.6);
+
+      landLayerG = mapRootG.append('g').attr('class', 'land-layer');
+      territoryLayerG = mapRootG.append('g').attr('class', 'territory-layer');
+      markerLayerG = mapRootG.append('g').attr('class', 'marker-layer');
+
+      mapZoom = d3.zoom()
+        .scaleExtent([1, 7])
+        .on('zoom', (event) => {
+          mapRootG.attr('transform', event.transform);
+        });
+
+      mapSvg.call(mapZoom);
+
+      // Load Natural Earth basemap first
+      loadBaseAtlas().then(() => {
+        loadEraGeoJSON(ERAS[state.eraIndex]);
+      });
+    }
+
+    async function loadBaseAtlas() {
+      try {
+        const res = await fetch(WORLD_ATLAS_URL);
+        if (!res.ok) throw new Error('Base atlas fetch failed');
+        const topology = await res.json();
+        state.worldLandGeo = topojson.feature(topology, topology.objects.land);
+        state.worldCountriesGeo = topojson.feature(topology, topology.objects.countries);
+
+        landLayerG.selectAll('path')
+          .data([state.worldLandGeo])
+          .join('path')
+          .attr('d', mapPath)
+          .attr('fill', '#e7e5df')
+          .attr('stroke', '#cbd5e1')
+          .attr('stroke-width', 0.7);
+      } catch (err) {
+        state.mapFallbackMode = true;
+        document.getElementById('map-fallback-banner').classList.remove('hidden');
+      }
+    }
+
+    async function loadEraGeoJSON(era) {
+      const loadingEl = document.getElementById('map-loading');
+      const loadingText = document.getElementById('map-loading-text');
+      const fallbackBanner = document.getElementById('map-fallback-banner');
+
+      if (state.geoCache.has(era.id)) {
+        state.currentHistoricalGeo = state.geoCache.get(era.id);
+        state.mapFallbackMode = false;
+        fallbackBanner.classList.add('hidden');
+        renderMapTerritories();
+        return;
+      }
+
+      loadingText.textContent = `${era.yearLabel} 영토 데이터 불러오는 중...`;
+      loadingEl.classList.remove('hidden');
+
+      try {
+        const res = await fetch(`${HIST_BASE_URL}${era.file}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const geo = await res.json();
+        state.geoCache.set(era.id, geo);
+        // Only apply if user hasn't switched era while fetching
+        if (ERAS[state.eraIndex].id === era.id) {
+          state.currentHistoricalGeo = geo;
+          state.mapFallbackMode = false;
+          fallbackBanner.classList.add('hidden');
+          renderMapTerritories();
+        }
+      } catch (err) {
+        state.currentHistoricalGeo = state.worldCountriesGeo;
+        state.mapFallbackMode = true;
+        fallbackBanner.classList.remove('hidden');
+        renderMapTerritories();
+      } finally {
+        loadingEl.classList.add('hidden');
+      }
+    }
+
+    function renderMapTerritories() {
+      if (!territoryLayerG || !markerLayerG) return;
+
+      const era = ERAS[state.eraIndex];
+      const geo = state.currentHistoricalGeo;
+      const tooltip = document.getElementById('map-tooltip');
+      const tooltipTitle = document.getElementById('tooltip-title');
+      const tooltipSub = document.getElementById('tooltip-sub');
+      const tooltipHint = document.getElementById('tooltip-hint');
+
+      const features = (geo && geo.features) ? geo.features.filter(f => f && f.geometry) : [];
+
+      territoryLayerG.selectAll('path')
+        .data(features, (d, i) => `${era.id}-${i}`)
+        .join('path')
+        .attr('class', (d) => {
+          const matched = matchEntityFromFeature(d);
+          const isSelected = matched && matched.id === state.selectedEntityId && !state.selectedRawFeature;
+          return `territory-path${isSelected ? ' territory-selected' : ''}`;
+        })
+        .attr('d', mapPath)
+        .attr('fill', (d) => {
+          const matched = matchEntityFromFeature(d);
+          if (!matched) return '#d6d3cd';
+          if (state.regionFilter !== 'all' && matched.region !== state.regionFilter) {
+            return '#d6d3cd';
+          }
+          return matched.color;
+        })
+        .attr('fill-opacity', (d) => {
+          const matched = matchEntityFromFeature(d);
+          if (!matched) return 0.55;
+          if (state.regionFilter !== 'all' && matched.region !== state.regionFilter) {
+            return 0.35;
+          }
+          return matched.id === state.selectedEntityId ? 0.92 : 0.72;
+        })
+        .attr('stroke', (d) => {
+          const matched = matchEntityFromFeature(d);
+          return matched ? '#ffffff' : '#a8a29e';
+        })
+        .attr('stroke-width', (d) => {
+          const matched = matchEntityFromFeature(d);
+          return matched ? 0.85 : 0.4;
+        })
+        .on('mousemove', (event, d) => {
+          const matched = matchEntityFromFeature(d);
+          const rawName = (d.properties && (d.properties.NAME || d.properties.name)) || '미상 영역';
+          const subj = d.properties && d.properties.SUBJECTO ? `종주국/권역: ${d.properties.SUBJECTO}` : '';
+
+          if (matched) {
+            tooltipTitle.textContent = matched.eraNames[era.id] || matched.family;
+            tooltipSub.textContent = `${matched.family} (${rawName})`;
+            tooltipHint.textContent = '클릭하여 연도별 흐름·인과관계 보기';
+          } else {
+            tooltipTitle.textContent = rawName;
+            tooltipSub.textContent = subj || `${era.yearLabel} 시대 정권/지역`;
+            tooltipHint.textContent = '클릭하여 시대 배경 확인';
+          }
+
+          tooltip.classList.remove('hidden');
+          const offsetX = 14;
+          const offsetY = 14;
+          const maxLeft = window.innerWidth - 255;
+          const maxTop = window.innerHeight - 100;
+          tooltip.style.left = `${Math.min(event.clientX + offsetX, maxLeft)}px`;
+          tooltip.style.top = `${Math.min(event.clientY + offsetY, maxTop)}px`;
+        })
+        .on('mouseleave', () => {
+          tooltip.classList.add('hidden');
+        })
+        .on('click', (event, d) => {
+          const matched = matchEntityFromFeature(d);
+          if (matched) {
+            state.selectedEntityId = matched.id;
+            state.selectedRawFeature = null;
+          } else {
+            state.selectedRawFeature = {
+              name: (d.properties && (d.properties.NAME || d.properties.name)) || '알 수 없는 정권',
+              subject: (d.properties && d.properties.SUBJECTO) || ''
+            };
+          }
+          renderAll();
+        });
+
+      // Render clickable capital/hub pins for featured entities in this era
+      const featuredList = era.featuredEntities
+        .map(id => ENTITIES[id])
+        .filter(e => e && (state.regionFilter === 'all' || e.region === state.regionFilter));
+
+      const pins = markerLayerG.selectAll('g.era-pin')
+        .data(featuredList, d => d.id)
+        .join('g')
+        .attr('class', 'era-pin cursor-pointer')
+        .attr('transform', d => {
+          const proj = mapProjection(d.coords);
+          return proj ? `translate(${proj[0]}, ${proj[1]})` : 'translate(-999,-999)';
+        })
+        .on('click', (event, d) => {
+          event.stopPropagation();
+          state.selectedEntityId = d.id;
+          state.selectedRawFeature = null;
+          renderAll();
+        });
+
+      pins.selectAll('*').remove();
+
+      pins.append('circle')
+        .attr('r', d => d.id === state.selectedEntityId ? 7.5 : 5)
+        .attr('fill', d => d.color)
+        .attr('stroke', '#ffffff')
+        .attr('stroke-width', 2)
+        .attr('filter', 'drop-shadow(0 1px 3px rgba(0,0,0,0.35))');
+
+      pins.append('circle')
+        .attr('r', d => d.id === state.selectedEntityId ? 18 : 11)
+        .attr('fill', d => d.color)
+        .attr('fill-opacity', d => state.mapFallbackMode ? 0.22 : 0.0)
+        .attr('stroke', d => d.color)
+        .attr('stroke-opacity', d => state.mapFallbackMode ? 0.45 : 0.0)
+        .attr('stroke-width', 1);
+
+      pins.append('text')
+        .attr('x', d => (d.labelOffset && d.labelOffset[0]) || 0)
+        .attr('y', d => (d.labelOffset && d.labelOffset[1]) || -10)
+        .attr('text-anchor', 'middle')
+        .attr('font-size', '10.5px')
+        .attr('font-weight', '700')
+        .attr('fill', '#0f172a')
+        .attr('paint-order', 'stroke')
+        .attr('stroke', '#ffffff')
+        .attr('stroke-width', '3.2px')
+        .attr('stroke-linejoin', 'round')
+        .text(d => {
+          const base = (d.eraNames[era.id] || d.family).split(' (')[0];
+          return base.length > 8 ? base.split(' ')[0] : base;
+        });
+    }
+
+    // =========================================================================
+    // 4. UI RENDERERS (Header, Quick Chips, Side Dossier, Flow, Compare, Footer)
+    // =========================================================================
+    function renderAll() {
+      const era = ERAS[state.eraIndex];
+      renderHeaderAndStageBanner(era);
+      renderViewVisibility();
+      renderDossier(era);
+      renderFlowView(era);
+      renderCompareView(era);
+      renderTimelineFooter(era);
+      renderMapTerritories();
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+    }
+
+    function renderHeaderAndStageBanner(era) {
+      document.getElementById('header-era-badge').textContent = `${era.yearLabel} · ${era.title}`;
+      document.getElementById('stage-year-pill').textContent = era.yearLabel;
+      document.getElementById('stage-era-title').textContent = era.title;
+      document.getElementById('stage-era-summary').textContent = era.summary;
+
+      // Active tab styling
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === state.activeTab;
+        btn.className = `tab-btn px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition-all ${
+          isActive
+            ? 'bg-white text-teal-800 shadow-xs ring-1 ring-stone-200/80'
+            : 'text-slate-600 hover:text-slate-900'
+        }`;
+      });
+
+      // Region filter buttons
+      document.querySelectorAll('.region-btn').forEach(btn => {
+        const isActive = btn.dataset.region === state.regionFilter;
+        btn.className = `region-btn px-2.5 py-1 rounded-md font-medium transition-colors ${
+          isActive
+            ? 'bg-white text-slate-900 shadow-xs'
+            : 'text-slate-500 hover:text-slate-800'
+        }`;
+      });
+
+      // Quick entity chips
+      const chipWrap = document.getElementById('quick-entity-chips');
+      const entitiesToShow = era.featuredEntities
+        .map(id => ENTITIES[id])
+        .filter(e => e && (state.regionFilter === 'all' || e.region === state.regionFilter));
+
+      chipWrap.innerHTML = `<span class="text-[11px] font-semibold text-slate-400 mr-1">주요 국가:</span>` +
+        entitiesToShow.map(e => {
+          const isSelected = !state.selectedRawFeature && state.selectedEntityId === e.id;
+          const shortName = (e.eraNames[era.id] || e.family).split(' (')[0];
+          return `
+            <button data-entity-chip="${e.id}" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-all ${
+              isSelected
+                ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                : 'bg-stone-50 text-slate-700 border-stone-200 hover:border-slate-400 hover:bg-white'
+            }">
+              <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${e.color}"></span>
+              <span>${shortName}</span>
+            </button>
+          `;
+        }).join('');
+
+      chipWrap.querySelectorAll('[data-entity-chip]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedEntityId = btn.dataset.entityChip;
+          state.selectedRawFeature = null;
+          renderAll();
+        });
+      });
+    }
+
+    function renderViewVisibility() {
+      document.getElementById('view-map').classList.toggle('hidden', state.activeTab !== 'map');
+      document.getElementById('view-flow').classList.toggle('hidden', state.activeTab !== 'flow');
+      document.getElementById('view-compare').classList.toggle('hidden', state.activeTab !== 'compare');
+    }
+
+    function renderDossier(era) {
+      const dot = document.getElementById('dossier-color-dot');
+      const regionBadge = document.getElementById('dossier-region-badge');
+      const eraTag = document.getElementById('dossier-era-tag');
+      const titleEl = document.getElementById('dossier-title');
+      const subEl = document.getElementById('dossier-subtitle');
+      const snapText = document.getElementById('dossier-snapshot-text');
+      const kwWrap = document.getElementById('dossier-keywords');
+      const miniChain = document.getElementById('dossier-mini-chain');
+      const timelineWrap = document.getElementById('dossier-timeline');
+      const openFlowBtn = document.getElementById('btn-open-entity-flow');
+
+      if (state.selectedRawFeature) {
+        const raw = state.selectedRawFeature;
+        dot.style.backgroundColor = '#64748b';
+        regionBadge.textContent = '시대 정권';
+        eraTag.textContent = era.yearLabel;
+        titleEl.textContent = raw.name;
+        subEl.textContent = raw.subject ? `소속/종주권: ${raw.subject}` : `${era.yearLabel} 지도 수록 정권`;
+        snapText.textContent = `${era.yearLabel} (${era.title}) 시기에 지도에 표시된 정권입니다. 이 시대의 큰 흐름을 보려면 상단의 주요 국가 칩을 누르거나 아래 추천 국가로 이동해 보세요.`;
+        kwWrap.innerHTML = era.featuredEntities.slice(0, 3).map(id => {
+          const ent = ENTITIES[id];
+          return `<button data-jump-entity="${id}" class="px-2.5 py-1 rounded-full bg-white border border-teal-300 text-teal-800 text-xs font-semibold hover:bg-teal-50 transition-colors">${ent.eraNames[era.id].split(' (')[0]} 보기 →</button>`;
+        }).join('');
+        kwWrap.querySelectorAll('[data-jump-entity]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.selectedEntityId = btn.dataset.jumpEntity;
+            state.selectedRawFeature = null;
+            renderAll();
+          });
+        });
+        miniChain.innerHTML = `<div class="text-xs text-slate-500 bg-stone-50 rounded-lg p-3 border border-stone-200">핵심 10개 문명권(색상 표시 국가)을 선택하면 전용 인과관계 구조도와 전 시대 연표가 표시됩니다.</div>`;
+        timelineWrap.innerHTML = '';
+        openFlowBtn.classList.add('hidden');
+        return;
+      }
+
+      openFlowBtn.classList.remove('hidden');
+      const entity = ENTITIES[state.selectedEntityId] || ENTITIES.china;
+
+      dot.style.backgroundColor = entity.color;
+      regionBadge.textContent = entity.regionLabel;
+      eraTag.textContent = era.yearLabel;
+      titleEl.textContent = entity.eraNames[era.id] || entity.family;
+      subEl.textContent = entity.family;
+      snapText.textContent = entity.snapshots[era.id] || '';
+
+      const kws = entity.keywords[era.id] || [];
+      kwWrap.innerHTML = kws.map(k =>
+        `<span class="px-2 py-0.5 rounded-md bg-white/90 border border-teal-200 text-teal-900 text-[11px] font-medium">#${k}</span>`
+      ).join('');
+
+      // Mini Cause-Effect Chain
+      miniChain.innerHTML = `
+        <div class="rounded-lg bg-amber-50/70 border border-amber-200/80 p-2.5">
+          <div class="text-[10px] font-bold text-amber-800 uppercase">1. 배경 · 원인</div>
+          <div class="text-xs text-slate-800 mt-0.5 leading-relaxed">${entity.causalChain.cause}</div>
+        </div>
+        <div class="flex justify-center -my-1 text-stone-400">
+          <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
+        </div>
+        <div class="rounded-lg bg-teal-50/70 border border-teal-200/80 p-2.5">
+          <div class="text-[10px] font-bold text-teal-800 uppercase">2. 핵심 전환점</div>
+          <div class="text-xs text-slate-800 mt-0.5 leading-relaxed">${entity.causalChain.pivot}</div>
+        </div>
+        <div class="flex justify-center -my-1 text-stone-400">
+          <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
+        </div>
+        <div class="rounded-lg bg-indigo-50/70 border border-indigo-200/80 p-2.5">
+          <div class="text-[10px] font-bold text-indigo-800 uppercase">3. 세계사적 결과</div>
+          <div class="text-xs text-slate-800 mt-0.5 leading-relaxed">${entity.causalChain.effect}</div>
+        </div>
+      `;
+
+      // Chronological Timeline (clickable to jump eras)
+      timelineWrap.innerHTML = entity.timeline.map(item => {
+        const isCurrent = item.eraId === era.id;
+        return `
+          <button data-jump-era="${item.eraId}" class="text-left group relative pl-2 py-1.5 pr-2 rounded-lg transition-colors ${
+            isCurrent ? 'bg-teal-50 border border-teal-200' : 'hover:bg-stone-50 border border-transparent'
+          }">
+            <span class="absolute -left-[22px] top-3 w-2.5 h-2.5 rounded-full border-2 border-white ${
+              isCurrent ? 'bg-teal-600 ring-2 ring-teal-200' : 'bg-stone-300 group-hover:bg-teal-500'
+            }"></span>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold ${isCurrent ? 'text-teal-800' : 'text-slate-500'}">${item.year}</span>
+              ${isCurrent ? '<span class="text-[10px] font-semibold text-teal-700 bg-white px-1.5 py-0.5 rounded border border-teal-200">현재 시점</span>' : '<span class="text-[10px] text-slate-400 opacity-0 group-hover:opacity-100">시대로 이동 →</span>'}
+            </div>
+            <div class="text-xs font-bold text-slate-900 mt-0.5">${item.title}</div>
+            <div class="text-[11px] text-slate-600 mt-0.5 leading-snug">${item.note}</div>
+          </button>
+        `;
+      }).join('');
+
+      timelineWrap.querySelectorAll('[data-jump-era]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = ERAS.findIndex(e => e.id === btn.dataset.jumpEra);
+          if (idx !== -1) {
+            setEraIndex(idx);
+          }
+        });
+      });
+    }
+
+    function renderFlowView(era) {
+      const scopeEraBtn = document.getElementById('flow-scope-era');
+      const scopeEntityBtn = document.getElementById('flow-scope-entity');
+      const titleEl = document.getElementById('flow-view-title');
+      const grid = document.getElementById('flow-diagram-grid');
+      const detailBox = document.getElementById('flow-node-detail');
+      const entity = ENTITIES[state.selectedEntityId] || ENTITIES.china;
+
+      scopeEraBtn.className = `px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+        state.flowScope === 'era'
+          ? 'bg-slate-900 text-white border-slate-900'
+          : 'bg-white text-slate-600 border-stone-200 hover:bg-stone-50'
+      }`;
+      scopeEntityBtn.className = `px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+        state.flowScope === 'entity'
+          ? 'bg-slate-900 text-white border-slate-900'
+          : 'bg-white text-slate-600 border-stone-200 hover:bg-stone-50'
+      }`;
+
+      if (state.flowScope === 'entity') {
+        titleEl.textContent = `${entity.family} — 통시대 인과관계 구조도`;
+        const steps = entity.timeline;
+        grid.innerHTML = `
+          <div class="md:col-span-3 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="rounded-xl border-2 border-amber-200 bg-amber-50/40 p-4 flex flex-col gap-2">
+              <span class="inline-flex w-fit px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[11px] font-bold">STEP 1 · 배경과 원인</span>
+              <h4 class="text-sm font-bold text-slate-900">역사적 출발점</h4>
+              <p class="text-xs text-slate-700 leading-relaxed">${entity.causalChain.cause}</p>
+            </div>
+            <div class="rounded-xl border-2 border-teal-200 bg-teal-50/40 p-4 flex flex-col gap-2">
+              <span class="inline-flex w-fit px-2 py-0.5 rounded-md bg-teal-100 text-teal-900 text-[11px] font-bold">STEP 2 · 핵심 전환점</span>
+              <h4 class="text-sm font-bold text-slate-900">변화의 분기점</h4>
+              <p class="text-xs text-slate-700 leading-relaxed">${entity.causalChain.pivot}</p>
+            </div>
+            <div class="rounded-xl border-2 border-indigo-200 bg-indigo-50/40 p-4 flex flex-col gap-2">
+              <span class="inline-flex w-fit px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-900 text-[11px] font-bold">STEP 3 · 결과와 영향</span>
+              <h4 class="text-sm font-bold text-slate-900">세계사적 귀결</h4>
+              <p class="text-xs text-slate-700 leading-relaxed">${entity.causalChain.effect}</p>
+            </div>
+          </div>
+        `;
+
+        detailBox.innerHTML = `
+          <div class="text-xs font-bold text-slate-800 mb-2.5">연대기 핵심 마디 (클릭하여 지도 시점 이동)</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            ${steps.map(s => `
+              <button data-flow-jump-era="${s.eraId}" class="text-left p-2.5 rounded-lg bg-white border border-stone-200 hover:border-teal-500 transition-colors">
+                <div class="text-[11px] font-bold text-teal-700">${s.year}</div>
+                <div class="text-xs font-bold text-slate-900 mt-0.5">${s.title}</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">${s.note}</div>
+              </button>
+            `).join('')}
+          </div>
+        `;
+
+        detailBox.querySelectorAll('[data-flow-jump-era]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = ERAS.findIndex(e => e.id === btn.dataset.flowJumpEra);
+            if (idx !== -1) {
+              state.activeTab = 'map';
+              setEraIndex(idx);
+            }
+          });
+        });
+        return;
+      }
+
+      // Era-level 3-column causal flowchart
+      titleEl.textContent = `${era.yearLabel} ${era.title} — 인과관계 구조도`;
+      const allNodes = [...era.flow.causes, ...era.flow.pivots, ...era.flow.effects];
+      if (!allNodes.some(n => n.id === state.selectedFlowNodeId)) {
+        state.selectedFlowNodeId = allNodes[0].id;
+      }
+
+      const columns = [
+        { key: 'causes', label: '1. 배경 · 원인', badgeBg: 'bg-amber-100 text-amber-900', border: 'border-amber-200', activeRing: 'ring-amber-400 bg-amber-50/70' },
+        { key: 'pivots', label: '2. 핵심 전환점', badgeBg: 'bg-teal-100 text-teal-900', border: 'border-teal-200', activeRing: 'ring-teal-500 bg-teal-50/70' },
+        { key: 'effects', label: '3. 결과 · 세계사 영향', badgeBg: 'bg-indigo-100 text-indigo-900', border: 'border-indigo-200', activeRing: 'ring-indigo-500 bg-indigo-50/70' }
+      ];
+
+      grid.innerHTML = columns.map((col, colIdx) => {
+        const items = era.flow[col.key];
+        return `
+          <div class="flex flex-col gap-2.5">
+            <div class="flex items-center justify-between px-1">
+              <span class="px-2.5 py-1 rounded-lg text-xs font-bold ${col.badgeBg}">${col.label}</span>
+              ${colIdx < 2 ? '<i data-lucide="arrow-right" class="w-4 h-4 text-stone-400 hidden md:block"></i>' : ''}
+            </div>
+            <div class="flex flex-col gap-2.5 flex-1">
+              ${items.map(node => {
+                const isSelected = node.id === state.selectedFlowNodeId;
+                const ent = ENTITIES[node.entityId];
+                return `
+                  <button data-flow-node="${node.id}" class="flow-node text-left p-3.5 rounded-xl border bg-white ${col.border} ${
+                    isSelected ? `ring-2 ${col.activeRing}` : 'hover:border-slate-400'
+                  }">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[10px] font-bold text-slate-500 uppercase">${node.tag}</span>
+                      ${ent ? `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${ent.color}"></span>` : ''}
+                    </div>
+                    <div class="text-sm font-bold text-slate-900 mt-1 leading-snug">${node.title}</div>
+                    <p class="text-xs text-slate-600 mt-1.5 line-clamp-2 leading-relaxed">${node.detail}</p>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('[data-flow-node]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedFlowNodeId = btn.dataset.flowNode;
+          const node = allNodes.find(n => n.id === state.selectedFlowNodeId);
+          if (node && node.entityId && ENTITIES[node.entityId]) {
+            state.selectedEntityId = node.entityId;
+            state.selectedRawFeature = null;
+          }
+          renderAll();
+        });
+      });
+
+      const activeNode = allNodes.find(n => n.id === state.selectedFlowNodeId) || allNodes[0];
+      const linkedEntity = ENTITIES[activeNode.entityId];
+
+      detailBox.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="flex-1 min-w-[200px]">
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-900 text-white">${activeNode.tag}</span>
+              <span class="text-xs font-semibold text-slate-500">${era.yearLabel}</span>
+            </div>
+            <h4 class="text-sm sm:text-base font-bold text-slate-900 mt-1.5">${activeNode.title}</h4>
+            <p class="text-xs sm:text-sm text-slate-700 mt-1 leading-relaxed">${activeNode.detail}</p>
+          </div>
+          ${linkedEntity ? `
+            <button id="btn-flow-to-map" class="shrink-0 px-3 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors">
+              <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+              <span>${(linkedEntity.eraNames[era.id] || linkedEntity.family).split(' (')[0]} 지도에서 보기</span>
+            </button>
+          ` : ''}
+        </div>
+      `;
+
+      const toMapBtn = document.getElementById('btn-flow-to-map');
+      if (toMapBtn && linkedEntity) {
+        toMapBtn.addEventListener('click', () => {
+          state.selectedEntityId = linkedEntity.id;
+          state.selectedRawFeature = null;
+          state.activeTab = 'map';
+          renderAll();
+        });
+      }
+    }
+
+    function renderCompareView(era) {
+      document.getElementById('compare-view-title').textContent = `${era.yearLabel} 동시대 동서양 비교`;
+      document.getElementById('compare-era-tag').textContent = era.title;
+      document.getElementById('compare-link-text').textContent = era.eastWestLink;
+
+      const renderCards = (list, targetId) => {
+        const container = document.getElementById(targetId);
+        container.innerHTML = list.map(item => {
+          const ent = ENTITIES[item.entityId];
+          return `
+            <button data-compare-entity="${item.entityId}" class="text-left p-3.5 rounded-xl bg-white border border-stone-200 hover:border-teal-500 hover:shadow-xs transition-all">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  ${ent ? `<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${ent.color}"></span>` : ''}
+                  <span class="text-sm font-bold text-slate-900">${item.title}</span>
+                </div>
+                <span class="text-[11px] font-medium text-teal-700">상세 보기 →</span>
+              </div>
+              <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">${item.desc}</p>
+            </button>
+          `;
+        }).join('');
+
+        container.querySelectorAll('[data-compare-entity]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.selectedEntityId = btn.dataset.compareEntity;
+            state.selectedRawFeature = null;
+            renderAll();
+          });
+        });
+      };
+
+      renderCards(era.compare.west, 'compare-west-list');
+      renderCards(era.compare.east, 'compare-east-list');
+    }
+
+    function renderTimelineFooter(era) {
+      const slider = document.getElementById('era-slider');
+      slider.value = String(state.eraIndex);
+      document.getElementById('footer-year-label').textContent = era.yearLabel;
+      document.getElementById('footer-step-label').textContent = `${state.eraIndex + 1} / ${ERAS.length} 시대`;
+
+      // Play/Pause label
+      document.getElementById('label-play').textContent = state.isPlaying ? '일시 정지' : '자동 재생';
+      const iconPlay = document.getElementById('icon-play');
+      iconPlay.setAttribute('data-lucide', state.isPlaying ? 'pause' : 'play');
+
+      // Tick buttons
+      const tickWrap = document.getElementById('era-tick-buttons');
+      tickWrap.innerHTML = ERAS.map((e, idx) => {
+        const isActive = idx === state.eraIndex;
+        return `
+          <button data-era-tick="${idx}" class="px-2 py-1.5 rounded-lg border text-center transition-all ${
+            isActive
+              ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+              : 'bg-stone-50 text-slate-700 border-stone-200 hover:bg-white hover:border-slate-300'
+          }">
+            <div class="text-xs font-bold leading-tight">${e.yearLabel}</div>
+            <div class="text-[10px] truncate mt-0.5 ${isActive ? 'text-teal-100' : 'text-slate-500'}">${e.shortTitle}</div>
+          </button>
+        `;
+      }).join('');
+
+      tickWrap.querySelectorAll('[data-era-tick]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          stopPlayback();
+          setEraIndex(Number(btn.dataset.eraTick));
+        });
+      });
+    }
+
+    // =========================================================================
+    // 5. STATE MUTATIONS & EVENT BINDING
+    // =========================================================================
+    function setEraIndex(newIndex) {
+      const bounded = Math.max(0, Math.min(ERAS.length - 1, newIndex));
+      state.eraIndex = bounded;
+      const era = ERAS[bounded];
+      state.selectedRawFeature = null;
+
+      // If currently selected entity isn't featured in this era, keep it if valid, or switch gracefully
+      if (!ENTITIES[state.selectedEntityId]) {
+        state.selectedEntityId = era.featuredEntities[0];
+      }
+      state.selectedFlowNodeId = era.flow.causes[0].id;
+
+      renderAll();
+      loadEraGeoJSON(era);
+    }
+
+    function stopPlayback() {
+      if (state.playTimer) {
+        clearInterval(state.playTimer);
+        state.playTimer = null;
+      }
+      state.isPlaying = false;
+    }
+
+    function togglePlayback() {
+      if (state.isPlaying) {
+        stopPlayback();
+        renderAll();
+        return;
+      }
+      state.isPlaying = true;
+      renderAll();
+      state.playTimer = setInterval(() => {
+        const nextIdx = (state.eraIndex + 1) % ERAS.length;
+        setEraIndex(nextIdx);
+      }, 3600);
+    }
+
+    function bindEvents() {
+      // View Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          renderAll();
+        });
+      });
+
+      // Region Filter
+      document.querySelectorAll('.region-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.regionFilter = btn.dataset.region;
+          renderAll();
+        });
+      });
+
+      // Flow Scope buttons
+      document.getElementById('flow-scope-era').addEventListener('click', () => {
+        state.flowScope = 'era';
+        renderAll();
+      });
+      document.getElementById('flow-scope-entity').addEventListener('click', () => {
+        state.flowScope = 'entity';
+        renderAll();
+      });
+
+      // Side Panel "구조도" button
+      document.getElementById('btn-open-entity-flow').addEventListener('click', () => {
+        state.activeTab = 'flow';
+        state.flowScope = 'entity';
+        renderAll();
+      });
+
+      // Timeline Controls
+      document.getElementById('era-slider').addEventListener('input', (e) => {
+        stopPlayback();
+        setEraIndex(Number(e.target.value));
+      });
+
+      document.getElementById('btn-prev-era').addEventListener('click', () => {
+        stopPlayback();
+        setEraIndex(state.eraIndex - 1);
+      });
+
+      document.getElementById('btn-next-era').addEventListener('click', () => {
+        stopPlayback();
+        setEraIndex(state.eraIndex + 1);
+      });
+
+      document.getElementById('btn-play-toggle').addEventListener('click', togglePlayback);
+
+      // Map Zoom Controls
+      document.getElementById('btn-zoom-in').addEventListener('click', () => {
+        if (mapSvg && mapZoom) {
+          mapSvg.transition().duration(250).call(mapZoom.scaleBy, 1.45);
+        }
+      });
+      document.getElementById('btn-zoom-out').addEventListener('click', () => {
+        if (mapSvg && mapZoom) {
+          mapSvg.transition().duration(250).call(mapZoom.scaleBy, 0.7);
+        }
+      });
+      document.getElementById('btn-zoom-reset').addEventListener('click', () => {
+        if (mapSvg && mapZoom) {
+          mapSvg.transition().duration(300).call(mapZoom.transform, d3.zoomIdentity);
+        }
+      });
+
+      // Keyboard navigation (Left/Right arrow for eras)
+      document.addEventListener('keydown', (e) => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        if (e.key === 'ArrowRight') {
+          stopPlayback();
+          setEraIndex(state.eraIndex + 1);
+        } else if (e.key === 'ArrowLeft') {
+          stopPlayback();
+          setEraIndex(state.eraIndex - 1);
+        }
+      });
+    }
+
+    // Boot
+    window.addEventListener('DOMContentLoaded', () => {
+      bindEvents();
+      initMap();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
